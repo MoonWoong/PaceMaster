@@ -5,6 +5,7 @@ import http from 'http';
 import { createServer as createViteServer } from 'vite';
 import { GoogleGenAI } from '@google/genai';
 import dotenv from 'dotenv';
+import { generateRaceStrategyTips } from './src/lib/raceStrategyTipsGenerator';
 
 dotenv.config();
 
@@ -63,6 +64,7 @@ const getAiClient = () => {
 // In-memory cache structures with TTL (1 hour)
 let globalDailyInsightCache: { key: string; data: any; timestamp: number } | null = null;
 let globalPerformanceSummaryCache: { key: string; data: any; timestamp: number } | null = null;
+let globalRaceStrategyCache: Record<string, { data: any; timestamp: number }> = {};
 
 // API: Daily Running Insight & Motivational Coach via Gemini AI
 app.post('/api/daily-insight', async (req, res) => {
@@ -371,6 +373,155 @@ ${recentRunsText || '최근 세션 없음'}
   } catch (error: any) {
     console.warn('Unhandled error in performance-summary route:', error?.message);
     return res.status(500).json({ error: 'Failed to generate performance summary' });
+  }
+});
+
+// API: AI-Powered Race Strategy Tips (Nutrition & Pacing) based on chosen distance
+app.post('/api/race-strategy-tips', async (req, res) => {
+  try {
+    const {
+      raceName = '목표 마라톤 대회',
+      course = '풀코스',
+      distanceKm = 42.195,
+      targetTime = '',
+      targetPace = '',
+      dDay = 30,
+      runnerVdot,
+    } = req.body;
+
+    const numDist = Number(distanceKm) || 42.195;
+    const cacheKey = `${raceName}_${course}_${numDist.toFixed(2)}_${targetTime}_${targetPace}_${dDay}`;
+    const now = Date.now();
+
+    if (
+      globalRaceStrategyCache[cacheKey] &&
+      now - globalRaceStrategyCache[cacheKey].timestamp < 3600000
+    ) {
+      return res.json(globalRaceStrategyCache[cacheKey].data);
+    }
+
+    const ai = getAiClient();
+    if (ai) {
+      const systemPrompt = `당신은 최고 권위의 스포츠 사이언스 마라톤 수석 코치 겸 스포츠 영양학 전문가 'PaceMaster AI'입니다.
+러너가 선택한 대회와 코스 거리(${numDist}km, ${course}), 목표 완주 시간(${targetTime || '미설정'}), 목표 페이스(${targetPace || '미설정'}), D-Day(${dDay}일 남음)를 바탕으로
+실전에서 즉각 적용할 수 있는 '영양 섭취(Nutrition & Hydration)' 및 '구간별 페이스 조절 전술(Pacing Strategy)'을 매우 구체적이고 전문적인 JSON으로 생성하세요.
+
+반드시 다음 JSON 형식을 만족해야 합니다:
+{
+  "raceName": string,
+  "course": string,
+  "distanceKm": number,
+  "targetTime": string,
+  "targetPace": string,
+  "dDay": number,
+  "summary": string,
+  "nutrition": {
+    "carboLoading": {
+      "timing": string,
+      "focus": string,
+      "tips": string[]
+    },
+    "raceMorning": {
+      "timing": string,
+      "focus": string,
+      "tips": string[]
+    },
+    "duringRace": {
+      "timing": string,
+      "hydrationStrategy": string,
+      "energyGelSchedule": [
+        {
+          "km": number,
+          "timeApprox": string,
+          "item": string,
+          "action": string,
+          "note": string
+        }
+      ],
+      "tips": string[]
+    }
+  },
+  "pacing": {
+    "overallPhilosophy": string,
+    "strategyType": "Negative Split (후반 가속)" | "Even Pacing (정속 순항)" | "Controlled Aggressive (선두 방어)",
+    "recommendedCadence": string,
+    "phases": [
+      {
+        "phaseName": string,
+        "distanceRange": string,
+        "percentageRange": string,
+        "targetPace": string,
+        "heartRateZone": string,
+        "tacticalTip": string,
+        "mentalCue": string
+      }
+    ],
+    "keyTactics": string[]
+  },
+  "keyChecklist": string[]
+}`;
+
+      const userPrompt = `대회명: ${raceName} (${course}, 거리: ${numDist}km)
+목표 완주 시간: ${targetTime || '미설정'}
+목표 페이스: ${targetPace || '미설정'}
+남은 일정: D-${dDay}일
+러너 VDOT: ${runnerVdot || '측정중'}`;
+
+      const candidateModels = ['gemini-3.8-flash', 'gemini-3.1-flash-lite'];
+      for (const model of candidateModels) {
+        try {
+          const timeoutPromise = new Promise((_, reject) =>
+            setTimeout(() => reject(new Error('Gemini API timeout')), 4500)
+          );
+          const response: any = await Promise.race([
+            ai.models.generateContent({
+              model,
+              contents: `${systemPrompt}\n\n${userPrompt}`,
+              config: {
+                responseMimeType: 'application/json',
+              },
+            }),
+            timeoutPromise,
+          ]);
+
+          const text = response?.text?.trim();
+          if (text) {
+            const parsed = JSON.parse(text);
+            const data = { ...parsed, source: 'gemini-ai' };
+            globalRaceStrategyCache[cacheKey] = { data, timestamp: now };
+            return res.json(data);
+          }
+        } catch (genErr: any) {
+          console.warn(`[race-strategy-tips] Model ${model} skipped or timed out (${genErr?.message || 'error'}), proceeding.`);
+          break; // Fallback immediately to high precision sports-science engine
+        }
+      }
+    }
+
+    // High quality deterministic sports science engine fallback
+    const fallbackData = generateRaceStrategyTips({
+      raceName,
+      course,
+      distanceKm: numDist,
+      targetTime,
+      targetPace,
+      dDay,
+      runnerVdot,
+    });
+
+    globalRaceStrategyCache[cacheKey] = { data: fallbackData, timestamp: now };
+    return res.json(fallbackData);
+  } catch (err: any) {
+    console.error('Error in race-strategy-tips endpoint:', err);
+    const safeData = generateRaceStrategyTips({
+      raceName: req.body?.raceName || '목표 마라톤 대회',
+      course: req.body?.course || '풀코스',
+      distanceKm: Number(req.body?.distanceKm) || 42.195,
+      targetTime: req.body?.targetTime || '',
+      targetPace: req.body?.targetPace || '',
+      dDay: req.body?.dDay || 30,
+    });
+    return res.json(safeData);
   }
 });
 

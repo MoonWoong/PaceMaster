@@ -409,3 +409,72 @@ export interface MarathonEvent {
   isOverseas?: boolean;
   host?: string;
 }
+
+/* ============================================================================
+ * Race Strategy Tips (AI 레이스 영양 섭취 및 페이스 조절 전략 팁)
+ * ============================================================================ */
+export interface EnergyGelScheduleItem {
+  km: number;
+  timeApprox?: string;
+  item: string;
+  action: string;
+  note: string;
+}
+
+export interface RaceStrategyNutritionTips {
+  carboLoading: {
+    timing: string; // e.g. "D-3 ~ 대회 전날"
+    focus: string;
+    tips: string[];
+  };
+  raceMorning: {
+    timing: string; // e.g. "대회 3~4시간 전 & 1시간 전"
+    focus: string;
+    tips: string[];
+  };
+  duringRace: {
+    timing: string; // e.g. "레이스 진행 중"
+    hydrationStrategy: string;
+    energyGelSchedule: EnergyGelScheduleItem[];
+    tips: string[];
+  };
+  postRace?: {
+    timing: string;
+    focus: string;
+    tips: string[];
+  };
+}
+
+export interface RaceStrategyPacingPhase {
+  phaseName: string; // e.g. "초반 안정화 (Start & Settle)"
+  distanceRange: string; // e.g. "0 ~ 5km"
+  percentageRange: string; // e.g. "0 ~ 12%"
+  targetPace: string; // e.g. "4'45\" ~ 4'50\"/km"
+  heartRateZone: string; // e.g. "Zone 2~3 (140~152 bpm)"
+  tacticalTip: string;
+  mentalCue: string;
+}
+
+export interface RaceStrategyPacingTips {
+  overallPhilosophy: string;
+  strategyType: 'Negative Split (후반 가속)' | 'Even Pacing (정속 순항)' | 'Controlled Aggressive (선두 방어)';
+  recommendedCadence: string;
+  phases: RaceStrategyPacingPhase[];
+  keyTactics: string[];
+}
+
+export interface RaceStrategyTipsData {
+  raceName: string;
+  course: string;
+  distanceKm: number;
+  targetTime: string;
+  targetPace: string;
+  dDay: number;
+  summary: string;
+  nutrition: RaceStrategyNutritionTips;
+  pacing: RaceStrategyPacingTips;
+  keyChecklist: string[];
+  generatedAt?: string;
+  source?: 'gemini-ai' | 'sports-science-engine';
+}
+
