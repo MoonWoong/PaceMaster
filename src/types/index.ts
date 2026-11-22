@@ -17,6 +17,7 @@ export interface RunningShoe {
   mileage: number; // km
   maxMileage?: number; // target lifespan km (default 600-800km)
   review: string; // 한줄평
+  imageUrl?: string; // 러닝화 상품 사진 URL 또는 Data URL
   createdAt: string;
 }
 

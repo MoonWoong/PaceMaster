@@ -31,6 +31,7 @@ import {
 import { PhysicalInfo, RunningShoe, RegisteredRace, ShoeCategory, TrainingSession } from '../types';
 import { calculateDDay, getTodayDateStr } from '../lib/marathonData';
 import { verifyRunnerSecurityKey } from '../lib/security';
+import { ShoePhotoThumb, ShoePhotoPicker } from './ShoePhoto';
 
 interface TabMyInfoProps {
   physicalInfo: PhysicalInfo;
@@ -102,6 +103,7 @@ export const TabMyInfo: React.FC<TabMyInfoProps> = ({
   const [newShoeMileage, setNewShoeMileage] = useState('0');
   const [newShoeMaxMileage, setNewShoeMaxMileage] = useState('600');
   const [newShoeSize, setNewShoeSize] = useState('');
+  const [newShoeImageUrl, setNewShoeImageUrl] = useState<string | undefined>(undefined);
 
   // Editing Shoe Full Details State
   const [editingShoe, setEditingShoe] = useState<RunningShoe | null>(null);
@@ -111,6 +113,7 @@ export const TabMyInfo: React.FC<TabMyInfoProps> = ({
   const [editShoeSize, setEditShoeSize] = useState<string>('');
   const [editMileage, setEditMileage] = useState<string>('0');
   const [editMaxMileage, setEditMaxMileage] = useState<string>('600');
+  const [editShoeImageUrl, setEditShoeImageUrl] = useState<string | undefined>(undefined);
 
   // Races State & Tabs
   const [raceViewTab, setRaceViewTab] = useState<'upcoming' | 'history'>('upcoming');
@@ -211,6 +214,7 @@ export const TabMyInfo: React.FC<TabMyInfoProps> = ({
       mileage: Math.round((parseFloat(newShoeMileage) || 0) * 100) / 100,
       maxMileage: newShoeCategory === '레이싱' ? 300 : (Math.round((parseFloat(newShoeMaxMileage) || 600) * 100) / 100),
       review: '',
+      imageUrl: newShoeImageUrl?.trim() || undefined,
       createdAt: new Date().toISOString().split('T')[0],
     });
 
@@ -218,6 +222,7 @@ export const TabMyInfo: React.FC<TabMyInfoProps> = ({
     setNewShoeMileage('0');
     setNewShoeMaxMileage('600');
     setNewShoeSize('');
+    setNewShoeImageUrl(undefined);
     setIsShoeModalOpen(false);
   };
 
@@ -230,6 +235,7 @@ export const TabMyInfo: React.FC<TabMyInfoProps> = ({
     setEditShoeSize(shoe.size || '');
     setEditMileage(shoe.mileage.toString());
     setEditMaxMileage((shoe.maxMileage || (shoe.category === '레이싱' ? 300 : 600)).toString());
+    setEditShoeImageUrl(shoe.imageUrl?.trim() || undefined);
   };
 
   // Handle Save Edited Shoe
@@ -244,6 +250,8 @@ export const TabMyInfo: React.FC<TabMyInfoProps> = ({
     const authorized = await verifyRunnerSecurityKey(`'${editShoeName.trim()}' 러닝화 정보 수정`);
     if (!authorized) return;
 
+    const nextImageUrl = editShoeImageUrl?.trim() || undefined;
+
     await onUpdateShoe({
       ...editingShoe,
       name: editShoeName.trim(),
@@ -253,6 +261,7 @@ export const TabMyInfo: React.FC<TabMyInfoProps> = ({
       mileage: Math.round((parseFloat(editMileage) || 0) * 100) / 100,
       maxMileage: Math.round((parseFloat(editMaxMileage) || (editShoeCategory === '레이싱' ? 300 : 600)) * 100) / 100,
       review: '',
+      imageUrl: nextImageUrl ?? (editingShoe.imageUrl ? '' : undefined),
     });
 
     setEditingShoe(null);
@@ -1222,6 +1231,12 @@ export const TabMyInfo: React.FC<TabMyInfoProps> = ({
                   }`}
                 >
                   <div className="space-y-2.5">
+                    {/* Shoe Product Photo Thumbnail */}
+                    <ShoePhotoThumb
+                      imageUrl={shoe.imageUrl}
+                      alt={`${shoe.brand} ${shoe.name}`}
+                    />
+
                     {/* Header: Category & Brand & Status Badge & Actions */}
                     <div className="flex items-start justify-between gap-2">
                       <div className="flex items-center gap-1.5 flex-wrap">
@@ -1808,13 +1823,18 @@ export const TabMyInfo: React.FC<TabMyInfoProps> = ({
       {/* 러닝화 등록 모달 */}
       {isShoeModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-stone-950/80 backdrop-blur-sm animate-fadeIn">
-          <div className="bg-white dark:bg-stone-900 rounded-2xl p-6 w-full max-w-md border border-stone-200 dark:border-stone-750 shadow-2xl text-stone-800 dark:text-stone-100">
+          <div className="bg-white dark:bg-stone-900 rounded-2xl p-6 w-full max-w-md border border-stone-200 dark:border-stone-750 shadow-2xl text-stone-800 dark:text-stone-100 max-h-[90vh] overflow-y-auto">
             <h3 className="text-lg font-bold text-stone-900 dark:text-stone-100 mb-4 flex items-center gap-2">
               <Footprints className="w-5 h-5 text-emerald-700 dark:text-emerald-400" />
               <span>새 러닝화 등록</span>
             </h3>
 
             <form onSubmit={handleAddShoeSubmit} className="space-y-4">
+              <ShoePhotoPicker
+                imageUrl={newShoeImageUrl}
+                onChange={setNewShoeImageUrl}
+              />
+
               <div>
                 <label className="block text-xs font-semibold text-stone-700 dark:text-stone-300 mb-1">신발 이름 / 모델명</label>
                 <input
@@ -2358,7 +2378,7 @@ export const TabMyInfo: React.FC<TabMyInfoProps> = ({
       {/* 러닝화 전체 정보 및 마일리지 수정 모달 */}
       {editingShoe && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-stone-950/80 backdrop-blur-sm animate-fadeIn">
-          <div className="bg-white dark:bg-stone-900 rounded-2xl p-6 w-full max-w-md border border-stone-200 dark:border-stone-750 shadow-2xl text-stone-800 dark:text-stone-100">
+          <div className="bg-white dark:bg-stone-900 rounded-2xl p-6 w-full max-w-md border border-stone-200 dark:border-stone-750 shadow-2xl text-stone-800 dark:text-stone-100 max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between mb-4">
               <h3 className="text-lg font-bold text-stone-900 dark:text-stone-100 flex items-center gap-2">
                 <Edit2 className="w-5 h-5 text-emerald-700 dark:text-emerald-400" />
@@ -2374,6 +2394,11 @@ export const TabMyInfo: React.FC<TabMyInfoProps> = ({
             </div>
 
             <form onSubmit={handleSaveEditShoeSubmit} className="space-y-4">
+              <ShoePhotoPicker
+                imageUrl={editShoeImageUrl}
+                onChange={setEditShoeImageUrl}
+              />
+
               {/* 1. 신발 모델명 */}
               <div>
                 <label className="block text-xs font-semibold text-stone-700 dark:text-stone-300 mb-1">

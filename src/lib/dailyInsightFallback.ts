@@ -78,6 +78,13 @@ export function generateHeuristicDailyInsight(params: {
     analysisText = `오늘(또는 직전) ${lastSession.totalDistanceKm}km 장거리 세션을 완주하여 하체 근육의 미세 손상이 회복되는 과정입니다. 충분한 수분과 탄수화물 섭취가 핵심입니다.`;
     recommendedToday = '충분한 수면, 정적 스트레칭, 고단백 식단 및 편안한 휴식';
     cheerMessage = '“멋진 장거리 훈련을 해내셨습니다! 충분한 영양과 휴식으로 몸을 완벽하게 재생하세요.”';
+  } else if (lastWeekKm === 0 && analysis.avgWeeklyMileage4Weeks > 0) {
+    readinessScore = 80;
+    conditionLevel = '양호 (안정적 페이스 유지)';
+    title = '지난주 훈련 공백(0km) 후 부드러운 러닝 리듬 재가동기';
+    analysisText = `직전 주간 훈련 마일리지가 0km였습니다. 휴식기를 거친 후 급작스럽게 고강도 훈련을 하면 인대나 관절에 무리가 올 수 있으므로, 이번 주는 이전 4주 평균(${analysis.avgWeeklyMileage4Weeks}km)의 60% 수준에서 가벼운 유산소 조깅(Zone 2)으로 다리 감각을 부드럽게 깨우는 것을 추천합니다.`;
+    recommendedToday = 'Zone 2 편안한 4~5km 이지 조깅 + 발목/종아리 동적 스트레칭';
+    cheerMessage = '“휴식 후의 첫 러닝은 가볍고 즐겁게! 나만의 페이스로 부드럽게 몸을 깨워보세요.”';
   } else if (acwr >= 0.8 && acwr <= 1.3) {
     readinessScore = 92;
     conditionLevel = '최상 (쾌조의 컨디션)';

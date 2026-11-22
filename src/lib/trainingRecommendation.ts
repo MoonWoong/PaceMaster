@@ -141,33 +141,28 @@ export function analyzeAndRecommendTrainingIntensity(
 
   // Last week's completed distance (월~일 기준 지난주 = Week -1)
   const lastWeekData = completed4Weeks[3];
-  let lastWeekDistance = lastWeekData ? lastWeekData.distanceKm : defaultBaseVolume;
+  // If last week has an explicit record (even 0km), preserve it accurately
+  let lastWeekDistance = lastWeekData !== undefined ? lastWeekData.distanceKm : defaultBaseVolume;
 
-  // Fallback if all 4 completed weeks are 0 but user has historical sessions
-  const totalCompletedDist = completed4Weeks.reduce((sum, w) => sum + w.distanceKm, 0);
-  if (totalCompletedDist === 0 && sessions.length > 0) {
-    const allDist = sessions.reduce((sum, s) => sum + (s.totalDistanceKm || 0), 0);
-    lastWeekDistance = Math.min(
-      Math.round((allDist / Math.max(1, sessions.length / 3)) * 10) / 10,
-      defaultBaseVolume
-    );
-  } else if (totalCompletedDist === 0) {
+  // Fallback ONLY if user has NEVER run at all (sessions is completely empty)
+  if (sessions.length === 0) {
     lastWeekDistance = defaultBaseVolume;
   }
 
-  // 4-week average weekly distance based strictly on completed weeks
+  // 4-week average weekly distance based on all 4 completed weeks (including 0km weeks to reflect real training consistency)
+  const totalCompletedDist = completed4Weeks.reduce((sum, w) => sum + w.distanceKm, 0);
   const nonZeroWeeks = completed4Weeks.filter((w) => w.distanceKm > 0);
   const chronicLoadKm =
-    nonZeroWeeks.length > 0
-      ? Math.round(
-          (nonZeroWeeks.reduce((sum, w) => sum + w.distanceKm, 0) / nonZeroWeeks.length) * 10
-        ) / 10
+    completed4Weeks.length > 0 && totalCompletedDist > 0
+      ? Math.round((totalCompletedDist / 4) * 10) / 10
+      : nonZeroWeeks.length > 0
+      ? Math.round((totalCompletedDist / nonZeroWeeks.length) * 10) / 10
       : defaultBaseVolume;
 
   const acuteLoadKm = lastWeekDistance;
 
   // ACWR (Acute:Chronic Workload Ratio)
-  const acwr = chronicLoadKm > 0 ? Math.round((acuteLoadKm / chronicLoadKm) * 100) / 100 : 1.0;
+  const acwr = chronicLoadKm > 0 ? Math.round((acuteLoadKm / chronicLoadKm) * 100) / 100 : 0.0;
 
   // Trend ratio
   let trendRatio = 0;
@@ -176,7 +171,9 @@ export function analyzeAndRecommendTrainingIntensity(
   }
 
   let mileageTrend: '증가세' | '안정유지' | '감소세' | '초기빌드' = '안정유지';
-  if (nonZeroWeeks.length < 2) {
+  if (lastWeekDistance === 0 && chronicLoadKm > 0) {
+    mileageTrend = '감소세';
+  } else if (nonZeroWeeks.length < 2 && sessions.length <= 2) {
     mileageTrend = '초기빌드';
   } else if (trendRatio >= 10) {
     mileageTrend = '증가세';
@@ -191,6 +188,8 @@ export function analyzeAndRecommendTrainingIntensity(
   const recentLongestRunKm =
     recentSessions.length > 0
       ? Math.round(Math.max(...recentSessions.map((s) => s.totalDistanceKm || 0)) * 10) / 10
+      : sessions.length > 0
+      ? Math.round(Math.max(...sessions.map((s) => s.totalDistanceKm || 0)) * 10) / 10
       : isFullCourse ? 22 : 14;
 
   // 2. Determine Recommended Level ('회복' | '유지' | '강화')
@@ -198,21 +197,31 @@ export function analyzeAndRecommendTrainingIntensity(
   let recommendationReason = '';
 
   // Sports Science Decision Matrix (Gabbett ACWR + 3:1 Periodization Cycle):
+  // Rule Zero: Last week was 0km (Missed / Rest week) -> Safe re-entry ramp-up (유지/재적응)
+  if (lastWeekDistance === 0) {
+    recommendedLevel = '유지';
+    if (chronicLoadKm > 0) {
+      recommendationReason = `직전 주간(${lastWeekLabel}) 달리지 못해 주간 마일리지가 0km(ACWR 0.0)로 급감했습니다. 일정 기간 러닝을 쉬었을 때 갑작스러운 고강도 복귀는 건과 인대에 무리를 주므로, 이번 주는 부상 방지를 위해 무리한 증량 없이 이전 4주 평균(${chronicLoadKm}km)의 60~70% 수준에서 부드러운 유산소 조깅(Zone 2)으로 러닝 감각을 깨우는 '재적응 유지'를 강력히 권장합니다.`;
+    } else {
+      recommendationReason = `직전 주간(${lastWeekLabel}) 기록된 마일리지가 0km입니다. 처음 러닝을 재개할 때는 무리하지 않고 주 2~3회 편안한 Zone 2 조깅으로 기초 유산소 베이스를 차근차근 다지는 '유지' 단계를 권장합니다.`;
+    }
+  }
   // Rule A: Overload / Danger Zone (ACWR > 1.25 or last week surged > 20%) -> 회복
-  if (acwr > 1.25 || (completed4Weeks.length >= 2 && trendRatio >= 22)) {
+  else if (acwr > 1.25 || (completed4Weeks.length >= 2 && trendRatio >= 22)) {
     recommendedLevel = '회복';
     recommendationReason = `직전 주간(${lastWeekLabel}) 완료 마일리지(${lastWeekDistance}km)를 분석한 결과, 훈련 부하가 급증하여 ACWR 지수가 ${acwr}(위험/과부하 경계)에 도달했습니다. 피로 누적으로 인한 건·인대 손상을 방지하고 직전 훈련 효과를 온전히 흡수하는 '초회복(Supercompensation)'을 위해 다음 주는 훈련량을 약 25% 줄인 '회복' 단계를 강력히 추천합니다.`;
   }
   // Rule B: Consecutive build for 3+ weeks -> Periodized recovery week
   else if (
     completed4Weeks.length >= 3 &&
-    completed4Weeks.slice(-3).every((w, i, arr) => i === 0 || w.distanceKm >= arr[i - 1].distanceKm * 0.95)
+    completed4Weeks.slice(-3).every((w, i, arr) => i === 0 || w.distanceKm >= arr[i - 1].distanceKm * 0.95) &&
+    lastWeekDistance > 0
   ) {
     recommendedLevel = '회복';
     recommendationReason = `최근 3주간 직전 주(${lastWeekDistance}km)까지 마일리지를 꾸준히 증량하며 신체 부하를 축적해왔습니다. 잭 대니얼스 및 엘리트 주기화 훈련 원칙(3주 빌드 + 1주 디로드)에 따라, 피로를 털어내고 신체 능력을 한 단계 끌어올릴 '회복' 주간을 권장합니다.`;
   }
   // Rule C: Sweet spot (0.85 <= ACWR <= 1.18) with stable base -> 강화
-  else if (acwr >= 0.85 && acwr <= 1.18 && chronicLoadKm >= 20) {
+  else if (acwr >= 0.85 && acwr <= 1.18 && chronicLoadKm >= 20 && lastWeekDistance > 0) {
     recommendedLevel = '강화';
     recommendationReason = `직전 주간(${lastWeekLabel} ${lastWeekDistance}km) 분석 결과, 급성 부하와 만성 부하 비율(ACWR ${acwr})이 부상 위험이 가장 낮고 신체 적응력이 뛰어난 '스위트스팟(0.8~1.2)'에 머물고 있습니다. VDOT ${effectiveVdot} 엔진을 바탕으로 볼륨을 약 +8~10% 점진적으로 증량하여 스피드 지구력과 유산소 파워를 끌어올릴 최적의 타이밍입니다.`;
   }

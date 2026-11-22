@@ -852,26 +852,21 @@ export function analyzeRunnerState(
 
   // Last week's completed distance (월~일 기준 지난주)
   const lastWeekData = completed4Weeks[3];
-  let lastWeekDistance = lastWeekData.distanceKm;
+  let lastWeekDistance = lastWeekData !== undefined ? lastWeekData.distanceKm : defaultWeeklyBase;
 
-  // Fallback if all 4 completed weeks are 0 but user has historical sessions
-  const totalCompletedDist = completed4Weeks.reduce((sum, w) => sum + w.distanceKm, 0);
-  if (totalCompletedDist === 0 && trainingSessions.length > 0) {
-    const allDist = trainingSessions.reduce((sum, s) => sum + (s.totalDistanceKm || 0), 0);
-    lastWeekDistance = Math.min(Math.round((allDist / Math.max(1, trainingSessions.length / 3)) * 10) / 10, defaultWeeklyBase);
+  // Fallback ONLY if user has NEVER logged any sessions
+  if (trainingSessions.length === 0) {
+    lastWeekDistance = defaultWeeklyBase;
   }
 
-  // 4-week average weekly distance based strictly on completed weeks
+  // 4-week average weekly distance based on all 4 completed weeks (including 0km weeks to accurately reflect real training consistency)
+  const totalCompletedDist = completed4Weeks.reduce((sum, w) => sum + w.distanceKm, 0);
   const nonZeroWeeks = completed4Weeks.filter((w) => w.distanceKm > 0);
   const avgWeeklyMileage4Weeks =
-    nonZeroWeeks.length > 0
-      ? Math.round(
-          (completed4Weeks.reduce((acc, w) => acc + w.distanceKm, 0) /
-            Math.max(nonZeroWeeks.length, 1)) *
-            10
-        ) / 10
-      : lastWeekDistance > 0
-      ? lastWeekDistance
+    completed4Weeks.length > 0 && totalCompletedDist > 0
+      ? Math.round((totalCompletedDist / 4) * 10) / 10
+      : nonZeroWeeks.length > 0
+      ? Math.round((totalCompletedDist / nonZeroWeeks.length) * 10) / 10
       : defaultWeeklyBase;
 
   // Peak weekly distance across all logged weeks
@@ -905,7 +900,9 @@ export function analyzeRunnerState(
   }
 
   let mileageTrend: '증가세' | '안정유지' | '감소세' | '초기빌드' = '안정유지';
-  if (nonZeroWeeks.length < 2 && trainingSessions.length <= 3) {
+  if (lastWeekDistance === 0 && avgWeeklyMileage4Weeks > 0) {
+    mileageTrend = '감소세';
+  } else if (nonZeroWeeks.length < 2 && trainingSessions.length <= 3) {
     mileageTrend = '초기빌드';
   } else if (trendRatio >= 10) {
     mileageTrend = '증가세';
@@ -918,10 +915,12 @@ export function analyzeRunnerState(
   // 4. ACWR (Acute:Chronic Workload Ratio)
   const acuteLoadKm = lastWeekDistance;
   const chronicLoadKm = avgWeeklyMileage4Weeks > 0 ? avgWeeklyMileage4Weeks : defaultWeeklyBase;
-  const acwr = chronicLoadKm > 0 ? Math.round((acuteLoadKm / chronicLoadKm) * 100) / 100 : 1.0;
+  const acwr = chronicLoadKm > 0 ? Math.round((acuteLoadKm / chronicLoadKm) * 100) / 100 : 0.0;
 
   let fatigueRisk: '안전(스위트스팟)' | '주의(과부하 위험)' | '부족(언더트레이닝)' | '회복권장' = '안전(스위트스팟)';
-  if (acwr > 1.35) {
+  if (lastWeekDistance === 0) {
+    fatigueRisk = '부족(언더트레이닝)';
+  } else if (acwr > 1.35) {
     fatigueRisk = '주의(과부하 위험)';
   } else if (acwr < 0.75) {
     fatigueRisk = '부족(언더트레이닝)';
@@ -936,7 +935,12 @@ export function analyzeRunnerState(
   let mileageAdjustmentNote = '';
   let intensityAdjustmentNote = '';
 
-  if (acwr > 1.3) {
+  if (lastWeekDistance === 0) {
+    // Zero-mileage last week: safe re-entry buffer to avoid tendon/ligament overload
+    targetWeeklyVolume = Math.round(Math.max(16, chronicLoadKm * 0.65));
+    mileageAdjustmentNote = `지난주 훈련을 제대로 소화하지 못해 주간 마일리지가 0km였습니다. 휴식 직후 갑작스러운 볼륨 증가는 건염 및 부상 위험이 높으므로, 이전 4주 평균(${avgWeeklyMileage4Weeks}km)의 약 65% 수준인 ${targetWeeklyVolume}km로 안전하게 리셋하여 러닝 리듬을 부드럽게 재가동합니다.`;
+    intensityAdjustmentNote = '고강도 인터벌이나 무리한 스피드런 대신 Zone 2 유산소 이지 조깅 위주로 편성하여 심폐 감각과 하체 적응력을 안전하게 깨웁니다.';
+  } else if (acwr > 1.3) {
     targetWeeklyVolume = Math.round(lastWeekDistance * 0.92);
     mileageAdjustmentNote = `지난주 주간 부하(ACWR ${acwr})가 1.3을 초과하여 주의 구간입니다. 피로 흡수를 위해 주간 마일리지를 하향 조정한 ${targetWeeklyVolume}km로 안전하게 리셋합니다.`;
     intensityAdjustmentNote = '인터벌 질주 반복수와 고강도 지속주 거리를 축소하고 보강 운동 및 완전 휴식에 비중을 둡니다.';

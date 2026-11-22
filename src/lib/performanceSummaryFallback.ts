@@ -31,6 +31,7 @@ interface HeuristicParams {
   records?: RunningRecords;
   goals?: RunningGoals;
   upcomingRace?: { name: string; date: string; dDay: number } | null;
+  weeklyMetrics?: { avgWeeklyKm: number; lastWeekKm: number; activeWeeksCount: number };
 }
 
 export function generateHeuristicPerformanceSummary({
@@ -38,6 +39,7 @@ export function generateHeuristicPerformanceSummary({
   records,
   goals,
   upcomingRace,
+  weeklyMetrics,
 }: HeuristicParams): RunnerPerformanceSummaryData {
   const now = new Date();
   const generatedAt =
@@ -189,6 +191,16 @@ export function generateHeuristicPerformanceSummary({
   // Improvements
   const improvements: PerformanceImprovement[] = [];
 
+  // Dedicated improvement for missed / zero-mileage week
+  if (weeklyMetrics && weeklyMetrics.lastWeekKm === 0 && totalSessions > 0) {
+    improvements.push({
+      title: '직전 주 0km 이후 안전한 훈련 재적응 (Safe Re-entry)',
+      priority: '높음',
+      actionPlan: `지난주 훈련을 쉬었거나 마일리지가 0km였습니다. 휴식 직후 곧바로 고강도 세션에 진입하면 아킬레스건이나 건염 부상 위험이 급증하므로, 이번 주는 이전 4주 평균(${weeklyMetrics.avgWeeklyKm}km)의 60~70% 수준에서 부드러운 Zone 2 이지 조깅으로 리듬을 되찾으세요.`,
+      targetMetric: `주간 안전 재적응 마일리지 (${Math.round(Math.max(15, weeklyMetrics.avgWeeklyKm * 0.65))}km) 달성`,
+    });
+  }
+
   if (longestRun < 15) {
     improvements.push({
       title: '15km+ 장거리(LSD) 세션 비중 확대',
@@ -241,21 +253,34 @@ export function generateHeuristicPerformanceSummary({
       ? `D-${upcomingRace.dDay}`
       : `D+${Math.abs(upcomingRace.dDay)}`
     : '';
-  const keyAdvice = upcomingRace
+  const isLastWeekZero = weeklyMetrics && weeklyMetrics.lastWeekKm === 0;
+  const keyAdvice = isLastWeekZero
+    ? '직전 주 훈련 공백(0km)이 있었습니다. 조급한 마음에 지난주 못 달린 거리를 메우려 하지 말고, 이번 주는 몸에 부담 없는 유산소 조깅으로 러닝 밸런스를 차분히 복원하는 것이 가장 안전한 완주 전략입니다.'
+    : upcomingRace
     ? `${upcomingRace.name} ${dDayLabel}를 앞두고 있습니다. 무리한 고강도 질주보다 '부상 방지'와 '목표 페이스의 몸 기억화'가 최고의 기록 단축 전략입니다.`
     : '마라톤 성장의 90%는 무리하지 않는 꾸준한 유산소 마일리지와 충분한 수면 및 회복에서 결정됩니다.';
 
-  const recommendedRoutine =
-    longestRun >= 15
-      ? '화: 6~8km 이지런 | 목: 8km 템포런 | 토/일: 15~20km LSD 지속주'
-      : '화: 5km 이지런 | 목: 6km 빌드업런 | 토: 10~12km 주말 장거리';
+  const recommendedRoutine = isLastWeekZero
+    ? '화: 4~5km 가벼운 이지런 | 목: 5~6km 리듬 조깅 | 토: 8~10km 편안한 주말 러닝'
+    : longestRun >= 15
+    ? '화: 6~8km 이지런 | 목: 8km 템포런 | 토/일: 15~20km LSD 지속주'
+    : '화: 5km 이지런 | 목: 6km 빌드업런 | 토: 10~12km 주말 장거리';
 
-  const summaryTitle = `누적 ${totalDist}km를 돌파한 탄탄한 유산소 베이스의 러너`;
-  const aiSummary = `현재까지 총 ${totalSessions}회, ${totalDist}km의 훈련을 기록하며 평균 페이스 ${avgPaceFormatted}, 평균 심박 ${avgHr}bpm의 균형 잡힌 주행 데이터를 축적했습니다. 최장 주행 거리 ${longestRun}km를 바탕으로 중장거리 러닝 적응력이 탄탄히 형성되어 있으며, 장거리 LSD와 젖산 역치 세션의 비중을 80:20으로 유지할 때 가장 높은 성장을 기대할 수 있습니다.`;
+  const summaryTitle = isLastWeekZero
+    ? `직전 주간 휴식(0km) 후 안전한 재가동이 필요한 러너`
+    : `누적 ${totalDist}km를 돌파한 탄탄한 유산소 베이스의 러너`;
+
+  const weeklyNotice = isLastWeekZero
+    ? ` 특히 직전 주간 마일리지가 0km(휴식/공백)였음을 정확히 감안하여, 최근 4주 평균(${weeklyMetrics.avgWeeklyKm}km) 기준 건과 관절에 무리 없는 단계적 재적응 루틴을 적용했습니다.`
+    : weeklyMetrics
+    ? ` 최근 4주간 주간 평균 ${weeklyMetrics.avgWeeklyKm}km(직전 주 ${weeklyMetrics.lastWeekKm}km)의 흐름을 보이고 있습니다.`
+    : '';
+
+  const aiSummary = `현재까지 총 ${totalSessions}회, ${totalDist}km의 훈련을 기록하며 평균 페이스 ${avgPaceFormatted}, 평균 심박 ${avgHr}bpm의 균형 잡힌 주행 데이터를 축적했습니다.${weeklyNotice} 최장 주행 거리 ${longestRun}km를 바탕으로 중장거리 러닝 적응력이 형성되어 있으며, 급격한 볼륨 증량 대신 80:20 유산소 원칙으로 안전하게 페이스를 이어가는 것을 권장합니다.`;
 
   return {
     runnerType,
-    overallScore: score,
+    overallScore: isLastWeekZero ? Math.max(70, score - 3) : score,
     summaryTitle,
     aiSummary,
     strengths,

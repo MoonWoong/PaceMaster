@@ -249,7 +249,11 @@ app.post('/api/performance-summary', async (req, res) => {
    - 누적 총 훈련 거리(예: 수백~수천 km)는 수개월 혹은 수년에 걸쳐 축적된 전체 합계입니다.
    - 최근 4주 주간 평균 거리(avgWeeklyKm)는 1주일(7일) 동안 소화하는 평균 훈련 볼륨입니다(일반적인 아마추어/마스터즈 러너는 주 20~60km, 상급 마스터즈는 60~100km 수준).
    - 누적 총 거리를 주간 거리로 잘못 지칭하거나, "주간 평균 200km 이상", "주간 270km" 같은 왜곡되거나 터무니없는 수치를 절대 언급하지 마십시오.
-2. 분석 텍스트(aiSummary, strengths, improvements)에서 언급하는 모든 수치(거리, 페이스, 심박수, 주간 볼륨)는 제공된 입력 데이터와 100% 일치해야 합니다.
+2. [직전 주간 마일리지 0km 및 휴식 주간의 정확한 반영]:
+   - 직전 주간 마일리지가 0km인 경우, 러너가 부상이나 휴식, 바쁜 일정 등으로 직전 주간을 쉬었음을 명확히 인식하여 분석과 추천에 반드시 반영하세요.
+   - 직전 주 0km 이후 복귀 시에는 과부하 및 건염 방지를 위해 무리한 고강도 질주 대신 이전 4주 평균 마일리지의 60~70% 수준에서 가벼운 Zone 2 이지 조깅으로 리듬을 되찾는 '안전한 재적응(Safe Re-entry)'을 최우선 보완점(improvements)과 추천 루틴(recommendedRoutine)으로 제시하세요.
+   - 지난주 마일리지가 0km인데 마치 지난주에도 계속 달린 것처럼 분석하지 마십시오.
+3. 분석 텍스트(aiSummary, strengths, improvements)에서 언급하는 모든 수치(거리, 페이스, 심박수, 주간 볼륨)는 제공된 입력 데이터와 100% 일치해야 합니다.
 
 반드시 다음 JSON 스키마를 만족해야 합니다:
 {
@@ -330,11 +334,44 @@ ${recentRunsText || '최근 세션 없음'}
     if (numLongest >= 21) runnerType = '하프·풀코스 실전 지구력이 검증된 롱디스턴스 러너';
     else if (numAvgHr <= 145 && numDist >= 50) runnerType = '심폐 안정성이 탁월한 유산소 베이스 러너';
 
+    const isZeroLastWeek = Number(lastWeekKm || 0) === 0;
+    const summaryTitle = isZeroLastWeek
+      ? `직전 주간 훈련 공백(0km) 후 안전한 재가동이 필요한 러너`
+      : `누적 ${numDist.toFixed(1)}km를 기록 중인 안정적 유산소 베이스의 러너`;
+
+    const aiSummary = isZeroLastWeek
+      ? `총 ${numSessions}회 세션 동안 ${numDist.toFixed(1)}km를 달리며 평균 페이스 ${overallAvgPace}, 심박 ${numAvgHr}bpm을 기록했습니다. 직전 주간 훈련 마일리지가 0km였음을 감안하여, 이전 4주 평균(${safeAvgWeeklyKm > 0 ? `${safeAvgWeeklyKm.toFixed(1)}km` : '기본 볼륨'})의 60~70% 수준에서 부드러운 Zone 2 이지 조깅으로 심폐와 건 적응력을 깨우는 안전한 재적응 루틴을 권장합니다.`
+      : `총 ${numSessions}회 세션 동안 ${numDist.toFixed(1)}km를 달리며 평균 페이스 ${overallAvgPace}, 심박 ${numAvgHr}bpm을 기록했습니다. 최근 주간 평균 ${safeAvgWeeklyKm > 0 ? `${safeAvgWeeklyKm.toFixed(1)}km` : '안정적인'} 마일리지를 소화하며 유산소 베이스가 꾸준히 축적되어 있습니다.`;
+
+    const improvementsList = [];
+    if (isZeroLastWeek && numSessions > 0) {
+      improvementsList.push({
+        title: '직전 주 0km 이후 안전한 훈련 재적응 (Safe Re-entry)',
+        priority: '높음',
+        actionPlan: `지난주 마일리지가 0km였습니다. 휴식 직후 곧바로 고강도 세션에 진입하면 아킬레스건이나 건염 부상 위험이 급증하므로, 이번 주는 이전 4주 평균(${safeAvgWeeklyKm.toFixed(1)}km)의 60~70% 수준에서 부드러운 Zone 2 이지 조깅으로 리듬을 되찾으세요.`,
+        targetMetric: `주간 안전 재적응 마일리지 (${Math.round(Math.max(15, safeAvgWeeklyKm * 0.65))}km) 달성`,
+      });
+    }
+    improvementsList.push(
+      {
+        title: '15km+ 장거리(LSD) 세션 비중 강화',
+        priority: '높음',
+        actionPlan: '격주 주말 15~18km 편안한 지속주를 배치하여 장거리 지구력과 글리코겐 보존 능력을 키우세요.',
+        targetMetric: '월 2회 이상 15km+ LSD 완주',
+      },
+      {
+        title: '80:20 분극화 훈련 및 회복주 철저 준수',
+        priority: '중간',
+        actionPlan: '고강도 훈련 후에는 Zone 1~2 가벼운 회복주로 피로 물질을 빠르게 배출하세요.',
+        targetMetric: '주간 훈련의 80%는 편안한 유산소 페이스로 소화',
+      }
+    );
+
     const fallbackResponse = {
       runnerType,
-      overallScore: Math.min(94, 75 + Math.floor(numSessions / 3) + (numLongest >= 15 ? 5 : 0)),
-      summaryTitle: `누적 ${numDist.toFixed(1)}km를 기록 중인 안정적 유산소 베이스의 러너`,
-      aiSummary: `총 ${numSessions}회 세션 동안 ${numDist.toFixed(1)}km를 달리며 평균 페이스 ${overallAvgPace}, 심박 ${numAvgHr}bpm을 기록했습니다. 최근 주간 평균 ${safeAvgWeeklyKm > 0 ? `${safeAvgWeeklyKm.toFixed(1)}km` : '안정적인'} 마일리지를 소화하며 유산소 베이스가 꾸준히 축적되어 있습니다.`,
+      overallScore: Math.min(94, 75 + Math.floor(numSessions / 3) + (numLongest >= 15 ? 5 : 0) - (isZeroLastWeek ? 3 : 0)),
+      summaryTitle,
+      aiSummary,
       strengths: [
         {
           title: '안정적인 훈련 지속성과 유산소 베이스 구축',
@@ -347,24 +384,15 @@ ${recentRunsText || '최근 세션 없음'}
           description: '무리한 오버페이스 없이 목표 존을 유지하는 능력이 우수합니다.',
         },
       ],
-      improvements: [
-        {
-          title: '15km+ 장거리(LSD) 세션 비중 강화',
-          priority: '높음',
-          actionPlan: '격주 주말 15~18km 편안한 지속주를 배치하여 장거리 지구력과 글리코겐 보존 능력을 키우세요.',
-          targetMetric: '월 2회 이상 15km+ LSD 완주',
-        },
-        {
-          title: '80:20 분극화 훈련 및 회복주 철저 준수',
-          priority: '중간',
-          actionPlan: '고강도 훈련 후에는 Zone 1~2 가벼운 회복주로 피로 물질을 빠르게 배출하세요.',
-          targetMetric: '주간 훈련의 80%는 편안한 유산소 페이스로 소화',
-        },
-      ],
-      keyAdvice: upcomingRace
+      improvements: improvementsList.slice(0, 3),
+      keyAdvice: isZeroLastWeek
+        ? '직전 주 훈련 공백(0km)이 있었습니다. 조급한 마음에 지난주 못 달린 거리를 메우려 하지 말고, 이번 주는 몸에 부담 없는 유산소 조깅으로 러닝 밸런스를 차분히 복원하는 것이 가장 안전한 완주 전략입니다.'
+        : upcomingRace
         ? `${upcomingRace.name} D-${upcomingRace.dDay} 완주를 위해 부상 없는 일관된 리듬 유지가 핵심입니다.`
         : '페이스보다 꾸준한 주간 마일리지와 충분한 수면이 실력 향상의 지름길입니다.',
-      recommendedRoutine: '화/목 6~8km 이지 조깅 + 토 12~15km 장거리 지속주',
+      recommendedRoutine: isZeroLastWeek
+        ? '화: 4~5km 가벼운 이지런 | 목: 5~6km 리듬 조깅 | 토: 8~10km 편안한 주말 러닝'
+        : '화/목 6~8km 이지 조깅 + 토 12~15km 장거리 지속주',
       source: 'sports-science-engine',
     };
 

@@ -34,7 +34,7 @@ interface RunningPerformanceSummaryCardProps {
   onNavigateToRecords?: () => void;
 }
 
-const CACHE_KEY = 'pacemaster_running_performance_summary_v2';
+const CACHE_KEY = 'pacemaster_running_performance_summary_v3';
 
 // Helper to calculate scientifically accurate weekly mileage from training sessions
 export const calculateWeeklyMileageStats = (sessionsList: TrainingSession[]) => {
@@ -51,40 +51,47 @@ export const calculateWeeklyMileageStats = (sessionsList: TrainingSession[]) => 
     return { avgWeeklyKm: 0, lastWeekKm: 0, activeWeeksCount: 0 };
   }
 
-  // Group sessions by Monday-Sunday calendar weeks
-  const weekMap: Record<string, { monday: Date; distance: number; sessionsCount: number }> = {};
-  for (const s of valid) {
-    const d = new Date(s.date);
-    const day = d.getDay(); // 0 is Sunday, 1 is Monday
-    const diffToMon = day === 0 ? -6 : 1 - day;
-    const monday = new Date(d);
-    monday.setDate(d.getDate() + diffToMon);
-    monday.setHours(0, 0, 0, 0);
-    const key = monday.toISOString().slice(0, 10);
+  // Determine current week Monday (00:00:00)
+  const now = new Date();
+  const currentDay = now.getDay();
+  const diffToThisMon = currentDay === 0 ? -6 : 1 - currentDay;
+  const currentWeekMonday = new Date(now);
+  currentWeekMonday.setDate(now.getDate() + diffToThisMon);
+  currentWeekMonday.setHours(0, 0, 0, 0);
 
-    if (!weekMap[key]) {
-      weekMap[key] = { monday, distance: 0, sessionsCount: 0 };
-    }
-    weekMap[key].distance += s.totalDistanceKm || 0;
-    weekMap[key].sessionsCount += 1;
+  // Calculate completed past 4 calendar weeks strictly (Week -4, Week -3, Week -2, Week -1 [지난주])
+  const completed4WeeksDistances: number[] = [];
+  for (let i = 4; i >= 1; i--) {
+    const wMonday = new Date(currentWeekMonday.getTime() - i * 7 * 24 * 60 * 60 * 1000);
+    const wSunday = new Date(wMonday.getTime() + 7 * 24 * 60 * 60 * 1000 - 1);
+
+    const wDist = valid
+      .filter((s) => {
+        const sDate = new Date(s.date);
+        return sDate >= wMonday && sDate <= wSunday;
+      })
+      .reduce((sum, s) => sum + (s.totalDistanceKm || 0), 0);
+
+    completed4WeeksDistances.push(Math.round(wDist * 10) / 10);
   }
 
-  const sortedWeeks = Object.values(weekMap).sort(
-    (a, b) => a.monday.getTime() - b.monday.getTime()
-  );
+  // Last week's completed distance (Week -1: index 3)
+  const lastWeekKm = completed4WeeksDistances[3] ?? 0;
 
-  const lastWeekKm =
-    sortedWeeks.length > 0 ? Math.round(sortedWeeks[sortedWeeks.length - 1].distance * 10) / 10 : 0;
+  // 4-week total and average (divided by 4 to accurately reflect consistency)
+  const total4WeeksKm = completed4WeeksDistances.reduce((a, b) => a + b, 0);
+  let avgWeeklyKm = Math.round((total4WeeksKm / 4) * 10) / 10;
 
-  // Recent up to 4 calendar weeks recorded
-  const recentWeeks = sortedWeeks.slice(-4);
-  const recentSum = recentWeeks.reduce((acc, w) => acc + w.distance, 0);
-  const avgWeeklyKm = Math.round((recentSum / Math.max(recentWeeks.length, 1)) * 10) / 10;
+  // If user only started recently (e.g. all 4 completed weeks are 0, but sessions exist in current week or earlier)
+  if (total4WeeksKm === 0 && valid.length > 0) {
+    const allDist = valid.reduce((sum, s) => sum + (s.totalDistanceKm || 0), 0);
+    avgWeeklyKm = Math.round((allDist / Math.max(1, valid.length / 3)) * 10) / 10;
+  }
 
   return {
     avgWeeklyKm,
     lastWeekKm,
-    activeWeeksCount: sortedWeeks.length,
+    activeWeeksCount: completed4WeeksDistances.filter((d) => d > 0).length,
   };
 };
 
@@ -180,7 +187,13 @@ export const RunningPerformanceSummaryCard: React.FC<RunningPerformanceSummaryCa
     } catch {
       // ignore
     }
-    return generateHeuristicPerformanceSummary({ sessions, records, goals, upcomingRace });
+    return generateHeuristicPerformanceSummary({
+      sessions,
+      records,
+      goals,
+      upcomingRace,
+      weeklyMetrics: calculateWeeklyMileageStats(sessions),
+    });
   });
 
   const [isLoading, setIsLoading] = useState<boolean>(false);
@@ -189,8 +202,15 @@ export const RunningPerformanceSummaryCard: React.FC<RunningPerformanceSummaryCa
   // Fetch performance summary from API (Gemini or Fallback)
   const fetchPerformanceSummary = useCallback(
     async (isManual: boolean = false) => {
+      const weeklyMetrics = calculateWeeklyMileageStats(sessions);
       if (sessions.length === 0) {
-        const fallback = generateHeuristicPerformanceSummary({ sessions, records, goals, upcomingRace });
+        const fallback = generateHeuristicPerformanceSummary({
+          sessions,
+          records,
+          goals,
+          upcomingRace,
+          weeklyMetrics,
+        });
         setSummaryData(fallback);
         return;
       }
@@ -293,7 +313,13 @@ export const RunningPerformanceSummaryCard: React.FC<RunningPerformanceSummaryCa
       }
 
       // Fallback
-      const fallbackData = generateHeuristicPerformanceSummary({ sessions, records, goals, upcomingRace });
+      const fallbackData = generateHeuristicPerformanceSummary({
+        sessions,
+        records,
+        goals,
+        upcomingRace,
+        weeklyMetrics,
+      });
       fallbackData.generatedAt = formatGeneratedAt();
       setSummaryData(fallbackData);
       try {
@@ -342,6 +368,7 @@ export const RunningPerformanceSummaryCard: React.FC<RunningPerformanceSummaryCa
       distanceKm: totalDist,
       longestRunKm: longest,
       avgWeeklyKm: weeklyMetrics.avgWeeklyKm,
+      lastWeekKm: weeklyMetrics.lastWeekKm,
     };
   }, [sessions]);
 
@@ -450,7 +477,7 @@ export const RunningPerformanceSummaryCard: React.FC<RunningPerformanceSummaryCa
         </div>
 
         {/* Quick Stats Strip */}
-        <div className="mt-4 pt-3.5 border-t border-stone-200 dark:border-stone-800 grid grid-cols-2 sm:grid-cols-5 gap-2 text-center text-xs">
+        <div className="mt-4 pt-3.5 border-t border-stone-200 dark:border-stone-800 grid grid-cols-2 sm:grid-cols-6 gap-2 text-center text-xs">
           <div className="p-2 rounded-xl bg-white dark:bg-stone-800 border border-stone-200 dark:border-stone-750 shadow-xs">
             <span className="block text-[10px] text-stone-500 dark:text-stone-400 whitespace-nowrap">총 훈련 세션</span>
             <span className="font-mono font-bold text-stone-900 dark:text-white text-sm">{totalStats.count}회</span>
@@ -460,15 +487,21 @@ export const RunningPerformanceSummaryCard: React.FC<RunningPerformanceSummaryCa
             <span className="font-mono font-bold text-emerald-800 dark:text-emerald-400 text-sm">{totalStats.distanceKm} km</span>
           </div>
           <div className="p-2 rounded-xl bg-white dark:bg-stone-800 border border-stone-200 dark:border-stone-750 shadow-xs">
-            <span className="block text-[10px] text-stone-500 dark:text-stone-400 whitespace-nowrap">최근 주간 평균</span>
+            <span className="block text-[10px] text-stone-500 dark:text-stone-400 whitespace-nowrap">최근 4주 평균</span>
             <span className="font-mono font-bold text-rose-900 dark:text-rose-300 text-sm">{totalStats.avgWeeklyKm} km/주</span>
+          </div>
+          <div className="p-2 rounded-xl bg-white dark:bg-stone-800 border border-stone-200 dark:border-stone-750 shadow-xs">
+            <span className="block text-[10px] text-stone-500 dark:text-stone-400 whitespace-nowrap">직전 주간 마일리지</span>
+            <span className={`font-mono font-bold text-sm ${totalStats.lastWeekKm === 0 ? 'text-amber-800 dark:text-amber-400' : 'text-emerald-800 dark:text-emerald-300'}`}>
+              {totalStats.lastWeekKm} km
+            </span>
           </div>
           <div className="p-2 rounded-xl bg-white dark:bg-stone-800 border border-stone-200 dark:border-stone-750 shadow-xs">
             <span className="block text-[10px] text-stone-500 dark:text-stone-400 whitespace-nowrap">최장 1회 거리</span>
             <span className="font-mono font-bold text-emerald-800 dark:text-emerald-400 text-sm">{totalStats.longestRunKm} km</span>
           </div>
           <div className="p-2 rounded-xl bg-white dark:bg-stone-800 border border-stone-200 dark:border-stone-750 shadow-xs col-span-2 sm:col-span-1">
-            <span className="block text-[10px] text-stone-500 dark:text-stone-400 whitespace-nowrap">VDOT 러닝 지수</span>
+            <span className="block text-[10px] text-stone-500 dark:text-stone-400 whitespace-nowrap">VDOT 지수</span>
             <span className="font-mono font-bold text-rose-900 dark:text-rose-300 text-sm">{currentVDOT || '-'}</span>
           </div>
         </div>
