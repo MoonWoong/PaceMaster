@@ -1908,7 +1908,7 @@ export const TabRunningRecords: React.FC<TabRunningRecordsProps> = ({
                     </span>
                   </h3>
                   <div className="text-[11px] text-stone-500">
-                    최근 4주간 실제 누적 마일리지와 ACWR(급성:만성 운동부하비)를 실시간 반영하여 주간 거리와 강도를 맞춤 세팅합니다.
+                    어제({runnerStateAnalysis.acwrBaseDateLabel}) 기준 최근 7일·28일 롤링 마일리지와 ACWR(급성:만성 운동부하비)를 실시간 반영하여 주간 거리와 강도를 맞춤 세팅합니다.
                   </div>
                 </div>
               </div>
@@ -1943,9 +1943,9 @@ export const TabRunningRecords: React.FC<TabRunningRecordsProps> = ({
             {/* 4 Stat Metric Cards */}
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 min-w-0">
               <div className="p-3 rounded-xl bg-white dark:bg-stone-800 border border-stone-200 dark:border-stone-700 min-w-0 shadow-2xs">
-                <div className="text-[10px] text-stone-500 dark:text-stone-400 keep-all">최근 4주 평균 마일리지</div>
+                <div className="text-[10px] text-stone-500 dark:text-stone-400 keep-all">최근 28일 평균 (어제 기준)</div>
                 <div className="text-base sm:text-lg font-black text-stone-900 dark:text-white font-athletic mt-0.5 truncate">
-                  {runnerStateAnalysis.avgWeeklyMileage4Weeks}{' '}
+                  {runnerStateAnalysis.chronicLoadKm}{' '}
                   <span className="text-xs font-normal text-stone-500 dark:text-stone-400">km/주</span>
                 </div>
                 <div className="text-[10px] text-stone-500 dark:text-stone-400 mt-1 truncate">
@@ -1954,13 +1954,15 @@ export const TabRunningRecords: React.FC<TabRunningRecordsProps> = ({
               </div>
 
               <div className="p-3 rounded-xl bg-white dark:bg-stone-800 border border-stone-200 dark:border-stone-700 min-w-0 shadow-2xs">
-                <div className="text-[10px] text-stone-500 dark:text-stone-400 keep-all">직전 주간 마일리지 (Acute)</div>
+                <div className="text-[10px] text-stone-500 dark:text-stone-400 keep-all">최근 7일 부하 (Acute)</div>
                 <div className="text-base sm:text-lg font-black text-emerald-800 dark:text-emerald-300 font-athletic mt-0.5 truncate">
-                  {runnerStateAnalysis.lastWeekDistance}{' '}
+                  {runnerStateAnalysis.acuteLoadKm}{' '}
                   <span className="text-xs font-normal text-stone-500 dark:text-stone-400">km</span>
                 </div>
                 <div className="text-[10px] text-stone-500 dark:text-stone-400 mt-1 truncate">
-                  월~일: <span className="text-emerald-900 dark:text-emerald-300 font-mono font-semibold">{runnerStateAnalysis.lastWeekLabel || '지난주'}</span>
+                  <span className="text-emerald-900 dark:text-emerald-300 font-mono font-semibold">
+                    {runnerStateAnalysis.acutePeriodLabel || runnerStateAnalysis.lastWeekLabel || '최근 7일'}
+                  </span>
                 </div>
               </div>
 
@@ -2058,7 +2060,7 @@ export const TabRunningRecords: React.FC<TabRunningRecordsProps> = ({
                   )}
 
                   <div className="text-[11px] text-stone-700 dark:text-stone-300 leading-relaxed keep-all">
-                    💡 <strong>가중치 분석 로직:</strong> 최근 4주 누적 기록(평균 {runnerStateAnalysis.avgWeeklyMileage4Weeks}km, ACWR {runnerStateAnalysis.acwr})과 
+                    💡 <strong>가중치 분석 로직:</strong> 어제({runnerStateAnalysis.acwrBaseDateLabel}) 기준 최근 7일({runnerStateAnalysis.acuteRangeLabel} · {runnerStateAnalysis.acuteLoadKm}km)·최근 28일 주간 평균({runnerStateAnalysis.chronicLoadKm}km, ACWR {runnerStateAnalysis.acwr})과 
                     목표 페이스 강도(<strong>{rDetail.paceIntensityLevel}</strong>)를 복합 연산하여 
                     주간 총 권장 볼륨({runnerStateAnalysis.recommendedWeeklyKm}km)과 감량폭({rDetail.taperingVolumeCutPct > 0 ? `-${rDetail.taperingVolumeCutPct}%` : '감량 없이 100% 가동'}), 
                     포인트 세션(LSD {runnerStateAnalysis.longRunRecommendedKm}km / 스피드 {runnerStateAnalysis.speedVolumeRecommendedKm}km)의 거리와 강도가 맞춤 산출되었습니다.

@@ -172,10 +172,14 @@ export interface RunnerStateAnalysis {
   mileageTrend: '증가세' | '안정유지' | '감소세' | '초기빌드';
   trendRatio: number; // percentage change vs 4-week average
   
-  // Training Intensity & ACWR (Acute:Chronic Workload Ratio)
-  acuteLoadKm: number; // Last 7 days / last week
-  chronicLoadKm: number; // 4-week rolling weekly average
+  // Training Intensity & ACWR (Acute:Chronic Workload Ratio - rolling window based on yesterday)
+  acuteLoadKm: number; // Rolling 7 days ending yesterday (baseDate-6 ~ baseDate)
+  chronicLoadKm: number; // Rolling 28 days ending yesterday / 4 (weekly average km)
   acwr: number; // acuteLoad / chronicLoad (0.8~1.3 is sweet spot)
+  acwrBaseDateLabel?: string; // e.g. "11.29"
+  acuteRangeLabel?: string; // e.g. "11.23 ~ 11.29"
+  chronicRangeLabel?: string; // e.g. "11.02 ~ 11.29"
+  acutePeriodLabel?: string; // e.g. "11.23 ~ 11.29 (어제 11.29 기준)"
   fatigueRisk: '안전(스위트스팟)' | '주의(과부하 위험)' | '부족(언더트레이닝)' | '회복권장';
   
   // Longest recent run

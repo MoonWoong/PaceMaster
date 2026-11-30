@@ -58,7 +58,7 @@ export const TrainingIntensityRecommender: React.FC<TrainingIntensityRecommender
               </span>
             </div>
             <p className="text-xs text-stone-600 dark:text-stone-400 mt-0.5 keep-all">
-              직전 주간 마일리지와 최근 4주 누적 추세, 급성·만성 부하(ACWR)를 심층 분석하여 다음 주 최적의 훈련 강도 및 권장 마일리지를 진단합니다.
+              어제({analysis.acwrBaseDateLabel}) 기준 최근 7일·28일 롤링 마일리지와 급성·만성 부하(ACWR)를 심층 분석하여 다음 주 최적의 훈련 강도 및 권장 마일리지를 진단합니다.
             </p>
           </div>
         </div>
@@ -87,18 +87,19 @@ export const TrainingIntensityRecommender: React.FC<TrainingIntensityRecommender
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-200/80 dark:border-stone-700/80 pb-2.5">
           <div className="flex items-center gap-2 text-xs font-semibold text-emerald-900 dark:text-emerald-300">
             <Zap className="w-4 h-4 text-emerald-700 dark:text-emerald-400 flex-shrink-0" />
-            <span className="keep-all">스포츠 사이언스 직전 주간 훈련 부하 진단:</span>
+            <span className="keep-all">스포츠 사이언스 훈련 부하 진단 (어제 {analysis.acwrBaseDateLabel} 기준):</span>
           </div>
 
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs font-mono">
             <span className="text-stone-600 dark:text-stone-400 whitespace-nowrap">
-              직전 주간({analysis.lastWeekLabel || '지난주 월~일'}):{' '}
+              최근 7일({analysis.acuteRangeLabel}):{' '}
               <strong className="text-emerald-800 dark:text-emerald-300 font-athletic font-bold">
-                {analysis.lastWeekDistance ?? analysis.acuteLoadKm}km
+                {analysis.acuteLoadKm}km
               </strong>
             </span>
             <span className="text-stone-600 dark:text-stone-400 whitespace-nowrap">
-              4주 평균: <strong className="text-stone-900 dark:text-white font-athletic">{analysis.chronicLoadKm}km</strong>
+              최근 28일 평균({analysis.chronicRangeLabel}):{' '}
+              <strong className="text-stone-900 dark:text-white font-athletic">{analysis.chronicLoadKm}km</strong>
             </span>
             <span className="text-stone-600 dark:text-stone-400 whitespace-nowrap">
               ACWR 지수:{' '}

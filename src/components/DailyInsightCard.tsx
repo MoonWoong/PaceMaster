@@ -105,8 +105,8 @@ export const DailyInsightCard: React.FC<DailyInsightCardProps> = ({
         },
         recentSessionsSummary: {
           totalSessionsCount: sessions.length,
-          avgWeeklyKm: runnerAnalysis.avgWeeklyMileage4Weeks,
-          last7DaysKm: runnerAnalysis.lastWeekDistance,
+          avgWeeklyKm: runnerAnalysis.chronicLoadKm,
+          last7DaysKm: runnerAnalysis.acuteLoadKm,
           latestRunSummary,
         },
         acwr: runnerAnalysis.acwr,

@@ -648,11 +648,112 @@ export function analyzeTargetRaceForTrainingPlan(
   return allAnalyses.length > 0 ? allAnalyses[0] : null;
 }
 
+export interface RollingAcwrMetrics {
+  baseDateKey: string; // YYYY-MM-DD (어제)
+  baseDateLabel: string; // MM.DD (예: "11.29")
+  acuteStartKey: string; // YYYY-MM-DD (기준일-6)
+  chronicStartKey: string; // YYYY-MM-DD (기준일-27)
+  acuteRangeLabel: string; // "11.23 ~ 11.29"
+  chronicRangeLabel: string; // "11.02 ~ 11.29"
+  acutePeriodLabel: string; // "11.23 ~ 11.29 (어제 11.29 기준)"
+  acuteTotalRaw: number;
+  chronicTotal28Raw: number;
+  chronicWeeklyRaw: number;
+  acuteLoadKm: number;
+  chronicLoadKm: number;
+  acwr: number;
+}
+
+function formatLocalDateKey(d: Date): string {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+function formatMonthDayLabel(d: Date): string {
+  return `${String(d.getMonth() + 1).padStart(2, '0')}.${String(d.getDate()).padStart(2, '0')}`;
+}
+
+function extractSessionDateKey(dateStr?: string): string | null {
+  if (!dateStr) return null;
+  const trimmed = String(dateStr).trim();
+  const match = trimmed.match(/^(\d{4})[-./](\d{1,2})[-./](\d{1,2})/);
+  if (match) {
+    return `${match[1]}-${match[2].padStart(2, '0')}-${match[3].padStart(2, '0')}`;
+  }
+  const parsed = new Date(trimmed);
+  if (isNaN(parsed.getTime())) return null;
+  return formatLocalDateKey(parsed);
+}
+
+/**
+ * Calculate Rolling ACWR based on yesterday (today - 1 day) in browser local date.
+ * - Base date: yesterday (today - 1)
+ * - Acute: sum of running distances in [baseDate - 6, baseDate] (7 days inclusive)
+ * - Chronic: sum of running distances in [baseDate - 27, baseDate] (28 days inclusive) / 4
+ * - ACWR: Acute / Chronic (0.0 when Chronic === 0)
+ */
+export function calculateRollingAcwr(
+  sessions: TrainingSession[] = [],
+  refDate: Date = new Date()
+): RollingAcwrMetrics {
+  const todayLocal = new Date(refDate.getFullYear(), refDate.getMonth(), refDate.getDate());
+  const baseDate = new Date(todayLocal.getFullYear(), todayLocal.getMonth(), todayLocal.getDate() - 1);
+  const acuteStartDate = new Date(baseDate.getFullYear(), baseDate.getMonth(), baseDate.getDate() - 6);
+  const chronicStartDate = new Date(baseDate.getFullYear(), baseDate.getMonth(), baseDate.getDate() - 27);
+
+  const baseDateKey = formatLocalDateKey(baseDate);
+  const acuteStartKey = formatLocalDateKey(acuteStartDate);
+  const chronicStartKey = formatLocalDateKey(chronicStartDate);
+
+  const baseDateLabel = formatMonthDayLabel(baseDate);
+  const acuteRangeLabel = `${formatMonthDayLabel(acuteStartDate)} ~ ${baseDateLabel}`;
+  const chronicRangeLabel = `${formatMonthDayLabel(chronicStartDate)} ~ ${baseDateLabel}`;
+  const acutePeriodLabel = `${acuteRangeLabel} (어제 ${baseDateLabel} 기준)`;
+
+  let acuteTotalRaw = 0;
+  let chronicTotal28Raw = 0;
+
+  for (const s of sessions) {
+    const dateKey = extractSessionDateKey(s.date);
+    if (!dateKey) continue;
+    const dist = Number(s.totalDistanceKm) || 0;
+    if (dateKey >= chronicStartKey && dateKey <= baseDateKey) {
+      chronicTotal28Raw += dist;
+      if (dateKey >= acuteStartKey) {
+        acuteTotalRaw += dist;
+      }
+    }
+  }
+
+  const chronicWeeklyRaw = chronicTotal28Raw / 4;
+  const acuteLoadKm = Math.round(acuteTotalRaw * 10) / 10;
+  const chronicLoadKm = Math.round(chronicWeeklyRaw * 10) / 10;
+  const acwr = chronicWeeklyRaw > 0 ? Math.round((acuteTotalRaw / chronicWeeklyRaw) * 100) / 100 : 0.0;
+
+  return {
+    baseDateKey,
+    baseDateLabel,
+    acuteStartKey,
+    chronicStartKey,
+    acuteRangeLabel,
+    chronicRangeLabel,
+    acutePeriodLabel,
+    acuteTotalRaw,
+    chronicTotal28Raw,
+    chronicWeeklyRaw,
+    acuteLoadKm,
+    chronicLoadKm,
+    acwr,
+  };
+}
+
 /**
  * In-depth Runner Workload & Training State Analyzer
  * Evaluates:
- * 1. 월요일~일요일 기준 직전 주간(지난주) 완료 마일리지 & 최근 4주 완료 주간 마일리지 추세
- * 2. ACWR (Acute:Chronic Workload Ratio) for Overuse/Fatigue Risk Assessment (지난주 / 최근 4주 평균)
+ * 1. 월요일~일요일 기준 최근 4주 완료 주간 마일리지 추이 (차트/추이용)
+ * 2. ACWR (Acute:Chronic Workload Ratio) - 어제(today-1일) 기준 최근 7일 / 최근 28일 주간 평균
  * 3. 이번 주 실훈련 기록(예: 월요일 훈련) 실시간 감지 및 남은 요일 잔여 볼륨 자동 산출
  * 4. Recent Longest Run endurance capacity
  * 5. 사용자 명시 참가 대회 데이터의 중요도(A/B/C-Race), 목표 페이스 강도 및 주기화/테이퍼링 복합 가중치 반영
@@ -664,6 +765,7 @@ export function analyzeRunnerState(
   races: RegisteredRace[] = [],
   goals?: RunningGoals
 ): RunnerStateAnalysis {
+  const rollingAcwr = calculateRollingAcwr(trainingSessions, refDate);
   const isFullCourse = targetRaceCourse.includes('풀') || targetRaceCourse.includes('42');
   const isHalfCourse = targetRaceCourse.includes('하프') || targetRaceCourse.includes('21');
   const is10k = targetRaceCourse.includes('10');
@@ -769,6 +871,10 @@ export function analyzeRunnerState(
       acuteLoadKm: defaultWeeklyBase,
       chronicLoadKm: defaultWeeklyBase,
       acwr: 1.0,
+      acwrBaseDateLabel: rollingAcwr.baseDateLabel,
+      acuteRangeLabel: rollingAcwr.acuteRangeLabel,
+      chronicRangeLabel: rollingAcwr.chronicRangeLabel,
+      acutePeriodLabel: rollingAcwr.acutePeriodLabel,
       fatigueRisk: '안전(스위트스팟)',
       recentLongestRunKm: defaultTargetLsd * 0.75,
       recommendedWeeklyKm: baseWeeklyKm,
@@ -893,14 +999,19 @@ export function analyzeRunnerState(
   );
   const recentLongestRunKm = Math.round(longestRunSession * 10) / 10;
 
-  // 3. Mileage Trend Calculation (Last Week vs 4-Week Average)
+  // 3. ACWR (Acute:Chronic Workload Ratio) - Yesterday-based rolling 7d / 28d window
+  const acuteLoadKm = rollingAcwr.acuteLoadKm;
+  const chronicLoadKm = rollingAcwr.chronicLoadKm;
+  const acwr = rollingAcwr.acwr;
+
+  // 4. Mileage Trend Calculation (Rolling 7d Acute vs Rolling 28d Weekly Average)
   let trendRatio = 0;
-  if (avgWeeklyMileage4Weeks > 0) {
-    trendRatio = Math.round(((lastWeekDistance - avgWeeklyMileage4Weeks) / avgWeeklyMileage4Weeks) * 100);
+  if (rollingAcwr.chronicWeeklyRaw > 0) {
+    trendRatio = Math.round(((rollingAcwr.acuteTotalRaw - rollingAcwr.chronicWeeklyRaw) / rollingAcwr.chronicWeeklyRaw) * 100);
   }
 
   let mileageTrend: '증가세' | '안정유지' | '감소세' | '초기빌드' = '안정유지';
-  if (lastWeekDistance === 0 && avgWeeklyMileage4Weeks > 0) {
+  if (acuteLoadKm === 0 && chronicLoadKm > 0) {
     mileageTrend = '감소세';
   } else if (nonZeroWeeks.length < 2 && trainingSessions.length <= 3) {
     mileageTrend = '초기빌드';
@@ -912,13 +1023,8 @@ export function analyzeRunnerState(
     mileageTrend = '안정유지';
   }
 
-  // 4. ACWR (Acute:Chronic Workload Ratio)
-  const acuteLoadKm = lastWeekDistance;
-  const chronicLoadKm = avgWeeklyMileage4Weeks > 0 ? avgWeeklyMileage4Weeks : defaultWeeklyBase;
-  const acwr = chronicLoadKm > 0 ? Math.round((acuteLoadKm / chronicLoadKm) * 100) / 100 : 0.0;
-
   let fatigueRisk: '안전(스위트스팟)' | '주의(과부하 위험)' | '부족(언더트레이닝)' | '회복권장' = '안전(스위트스팟)';
-  if (lastWeekDistance === 0) {
+  if (acuteLoadKm === 0) {
     fatigueRisk = '부족(언더트레이닝)';
   } else if (acwr > 1.35) {
     fatigueRisk = '주의(과부하 위험)';
@@ -935,28 +1041,32 @@ export function analyzeRunnerState(
   let mileageAdjustmentNote = '';
   let intensityAdjustmentNote = '';
 
-  if (lastWeekDistance === 0) {
-    // Zero-mileage last week: safe re-entry buffer to avoid tendon/ligament overload
-    targetWeeklyVolume = Math.round(Math.max(16, chronicLoadKm * 0.65));
-    mileageAdjustmentNote = `지난주 훈련을 제대로 소화하지 못해 주간 마일리지가 0km였습니다. 휴식 직후 갑작스러운 볼륨 증가는 건염 및 부상 위험이 높으므로, 이전 4주 평균(${avgWeeklyMileage4Weeks}km)의 약 65% 수준인 ${targetWeeklyVolume}km로 안전하게 리셋하여 러닝 리듬을 부드럽게 재가동합니다.`;
+  if (acuteLoadKm === 0) {
+    // Zero-mileage recent 7 days: safe re-entry buffer to avoid tendon/ligament overload
+    const baseForReset = chronicLoadKm > 0 ? chronicLoadKm : defaultWeeklyBase;
+    targetWeeklyVolume = Math.round(Math.max(16, baseForReset * 0.65));
+    mileageAdjustmentNote =
+      chronicLoadKm > 0
+        ? `어제(${rollingAcwr.baseDateLabel}) 기준 최근 7일(${rollingAcwr.acuteRangeLabel}) 러닝 기록이 0km였습니다. 휴식 직후 갑작스러운 볼륨 증가는 건염 및 부상 위험이 높으므로, 최근 28일 주간 평균(${chronicLoadKm}km)의 약 65% 수준인 ${targetWeeklyVolume}km로 안전하게 리셋하여 러닝 리듬을 부드럽게 재가동합니다.`
+        : `어제(${rollingAcwr.baseDateLabel}) 기준 최근 7일(${rollingAcwr.acuteRangeLabel}) 및 최근 28일 러닝 기록이 0km였습니다. 기초 볼륨(${targetWeeklyVolume}km)에서 부드러운 Zone 2 조깅으로 안전하게 재가동합니다.`;
     intensityAdjustmentNote = '고강도 인터벌이나 무리한 스피드런 대신 Zone 2 유산소 이지 조깅 위주로 편성하여 심폐 감각과 하체 적응력을 안전하게 깨웁니다.';
   } else if (acwr > 1.3) {
-    targetWeeklyVolume = Math.round(lastWeekDistance * 0.92);
-    mileageAdjustmentNote = `지난주 주간 부하(ACWR ${acwr})가 1.3을 초과하여 주의 구간입니다. 피로 흡수를 위해 주간 마일리지를 하향 조정한 ${targetWeeklyVolume}km로 안전하게 리셋합니다.`;
+    targetWeeklyVolume = Math.round(acuteLoadKm * 0.92);
+    mileageAdjustmentNote = `어제(${rollingAcwr.baseDateLabel}) 기준 최근 7일 부하(${acuteLoadKm}km, ACWR ${acwr})가 1.3을 초과하여 주의 구간입니다. 피로 흡수를 위해 주간 마일리지를 하향 조정한 ${targetWeeklyVolume}km로 안전하게 리셋합니다.`;
     intensityAdjustmentNote = '인터벌 질주 반복수와 고강도 지속주 거리를 축소하고 보강 운동 및 완전 휴식에 비중을 둡니다.';
   } else if (acwr < 0.8) {
-    const baseRef = Math.max(lastWeekDistance, chronicLoadKm * 0.85);
+    const baseRef = Math.max(acuteLoadKm, chronicLoadKm * 0.85);
     targetWeeklyVolume = Math.round(Math.min(baseRef * 1.1, defaultWeeklyBase));
-    mileageAdjustmentNote = `지난주 마일리지가 일시적 감소 상태(ACWR ${acwr})였습니다. 10% 증량 안전 법칙을 적용하여 단계적으로 ${targetWeeklyVolume}km까지 회복 빌드업합니다.`;
+    mileageAdjustmentNote = `어제(${rollingAcwr.baseDateLabel}) 기준 최근 7일 부하가 일시적 감소 상태(ACWR ${acwr})였습니다. 10% 증량 안전 법칙을 적용하여 단계적으로 ${targetWeeklyVolume}km까지 회복 빌드업합니다.`;
     intensityAdjustmentNote = '고강도 질주보다는 Zone 2 유산소 베이스 조깅의 비중을 높여 기초 심폐 용적을 재충전합니다.';
   } else {
     if (mileageTrend === '증가세') {
-      targetWeeklyVolume = Math.round(Math.min(lastWeekDistance * 1.05, defaultWeeklyBase * 1.15));
-      mileageAdjustmentNote = `안정적인 주간 마일리지 상승세(최근 4주 평균 ${avgWeeklyMileage4Weeks}km ➡️ 지난주 ${lastWeekDistance}km)를 반영하여 안전 권장 상한(+5%)인 ${targetWeeklyVolume}km로 세팅되었습니다.`;
+      targetWeeklyVolume = Math.round(Math.min(acuteLoadKm * 1.05, defaultWeeklyBase * 1.15));
+      mileageAdjustmentNote = `안정적인 훈련량 상승세(어제 ${rollingAcwr.baseDateLabel} 기준 최근 28일 평균 ${chronicLoadKm}km ➡️ 최근 7일 ${acuteLoadKm}km)를 반영하여 안전 권장 상한(+5%)인 ${targetWeeklyVolume}km로 세팅되었습니다.`;
       intensityAdjustmentNote = '탁월한 훈련 적응력을 보이고 있어 계획된 포인트(스피드/장거리) 강도를 온전히 소화하도록 배분합니다.';
     } else {
-      targetWeeklyVolume = Math.round(Math.max(lastWeekDistance, avgWeeklyMileage4Weeks));
-      mileageAdjustmentNote = `안정적인 훈련 지속성(ACWR ${acwr}, 최근 4주 평균 ${avgWeeklyMileage4Weeks}km)을 감안하여 몸에 부담 없는 ${targetWeeklyVolume}km로 밸런스를 맞추었습니다.`;
+      targetWeeklyVolume = Math.round(Math.max(acuteLoadKm, chronicLoadKm));
+      mileageAdjustmentNote = `안정적인 훈련 지속성(ACWR ${acwr}, 어제 ${rollingAcwr.baseDateLabel} 기준 최근 28일 평균 ${chronicLoadKm}km)을 감안하여 몸에 부담 없는 ${targetWeeklyVolume}km로 밸런스를 맞추었습니다.`;
       intensityAdjustmentNote = '목표 대회 페이스에 맞춘 정밀 인터벌/템포런 훈련을 핵심 포인트로 배치합니다.';
     }
   }
@@ -1064,6 +1174,10 @@ export function analyzeRunnerState(
     acuteLoadKm,
     chronicLoadKm,
     acwr,
+    acwrBaseDateLabel: rollingAcwr.baseDateLabel,
+    acuteRangeLabel: rollingAcwr.acuteRangeLabel,
+    chronicRangeLabel: rollingAcwr.chronicRangeLabel,
+    acutePeriodLabel: rollingAcwr.acutePeriodLabel,
     fatigueRisk,
     recentLongestRunKm,
     recommendedWeeklyKm: targetWeeklyVolume,
