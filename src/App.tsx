@@ -510,7 +510,6 @@ export default function App() {
           <MarathonDDayHeroWidget
             races={races}
             goals={runningGoals}
-            records={runningRecords}
             onNavigateToRaces={handleNavigateToRaces}
             onNavigateToGoals={handleNavigateToGoals}
             onNavigateToPlan={handleNavigateToPlan}

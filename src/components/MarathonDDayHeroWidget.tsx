@@ -2,12 +2,8 @@ import React, { useState, useMemo } from 'react';
 import {
   Calendar,
   MapPin,
-  Flame,
-  Award,
   ChevronRight,
   Sparkles,
-  Timer,
-  Clock,
   Zap,
   Target,
   ArrowRight,
@@ -16,15 +12,13 @@ import {
   Tag,
   Trophy,
 } from 'lucide-react';
-import { RegisteredRace, RunningGoals, RunningRecords } from '../types';
+import { RegisteredRace, RunningGoals } from '../types';
 import { calculateDDay, getTodayDateStr } from '../lib/marathonData';
 import { parseTimeToSeconds, formatPace } from '../lib/vdot';
-import { RaceStrategyTipsSection } from './RaceStrategyTipsSection';
 
 interface MarathonDDayHeroWidgetProps {
   races: RegisteredRace[];
   goals: RunningGoals;
-  records: RunningRecords;
   onNavigateToRaces: () => void;
   onNavigateToGoals?: () => void;
   onNavigateToPlan?: () => void;
@@ -34,9 +28,7 @@ interface MarathonDDayHeroWidgetProps {
 export const MarathonDDayHeroWidget: React.FC<MarathonDDayHeroWidgetProps> = ({
   races,
   goals,
-  records,
   onNavigateToRaces,
-  onNavigateToGoals,
   onNavigateToPlan,
   onUpdateRace,
 }) => {
@@ -211,15 +203,6 @@ export const MarathonDDayHeroWidget: React.FC<MarathonDDayHeroWidgetProps> = ({
             <ArrowRight className="w-4 h-4" />
           </button>
         </div>
-
-        {/* Collapsible Race Strategy Tips (기본 숨김 처리) */}
-        <RaceStrategyTipsSection
-          races={races}
-          targetRace={null}
-          goals={goals}
-          records={records}
-          onNavigateToRaces={onNavigateToRaces}
-        />
       </section>
     );
   }
@@ -409,15 +392,6 @@ export const MarathonDDayHeroWidget: React.FC<MarathonDDayHeroWidgetProps> = ({
           />
         </div>
       </div>
-
-      {/* 💡 레이스 전략 팁 (Race Strategy Tips) - 기본 숨김 처리 및 선택 대회의 거리 기반 AI 영양 섭취/페이스 조절 조언 */}
-      <RaceStrategyTipsSection
-        races={races}
-        targetRace={targetRaceData?.race || null}
-        goals={goals}
-        records={records}
-        onNavigateToRaces={onNavigateToRaces}
-      />
 
       {/* 대회 목표 완주 시간 개별 수정 모달 */}
       {isEditingTarget && targetRaceData?.race && (
