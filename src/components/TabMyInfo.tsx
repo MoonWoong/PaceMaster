@@ -898,10 +898,10 @@ export const TabMyInfo: React.FC<TabMyInfoProps> = ({
             </div>
             <div>
               <div className="flex items-center gap-2 flex-wrap">
-                <h2 className="text-lg sm:text-xl font-bold text-stone-900 dark:text-stone-100 flex items-center gap-2">
+                <h2 className="text-lg sm:text-xl font-bold leading-tight text-stone-900 dark:text-stone-100">
                   <span>보유 러닝화 로테이션 & 마일리지 수명 관리</span>
                 </h2>
-                <span className="text-xs px-2.5 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950/70 text-emerald-900 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700 font-mono font-bold">
+                <span className="shrink-0 text-xs px-2.5 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950/70 text-emerald-900 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700 font-mono font-bold">
                   {shoes.length}켤레
                 </span>
                 {shoeMetrics.urgentCount > 0 && (
@@ -1368,12 +1368,14 @@ export const TabMyInfo: React.FC<TabMyInfoProps> = ({
               <Trophy className="w-5 h-5 text-amber-300" />
             </div>
             <div>
-              <h2 className="text-lg sm:text-xl font-bold text-stone-900 dark:text-stone-100 flex items-center gap-2 flex-wrap">
-                <span>마라톤 참가 대회 및 완주 기록 허브</span>
-                <span className="text-xs px-2.5 py-0.5 rounded-full bg-rose-100 dark:bg-rose-950/70 text-rose-900 dark:text-rose-300 border border-rose-300 dark:border-rose-700 font-mono font-bold">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                <h2 className="text-lg sm:text-xl font-bold leading-tight text-stone-900 dark:text-stone-100">
+                  마라톤 참가 대회 및 완주 기록 허브
+                </h2>
+                <span className="shrink-0 text-xs px-2.5 py-0.5 rounded-full bg-rose-100 dark:bg-rose-950/70 text-rose-900 dark:text-rose-300 border border-rose-300 dark:border-rose-700 font-mono font-bold">
                   총 {races.length}개
                 </span>
-              </h2>
+              </div>
               <p className="text-xs text-stone-600 dark:text-stone-400 mt-0.5">
                 참가 예정 대회의 D-Day와 목표 페이스를 관리하고, 완주한 대회의 실제 기록과 배번호(#11111)를 히스토리로 영구 보관합니다.
               </p>
@@ -1699,7 +1701,7 @@ export const TabMyInfo: React.FC<TabMyInfoProps> = ({
                               }`}
                             >
                               <Trophy className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
-                              <span>{isDNF ? 'DNF (미완주)' : isDNS ? 'DNS (불참)' : '🏆 완주'}</span>
+                              <span>{isDNF ? 'DNF (미완주)' : isDNS ? 'DNS (불참)' : '완주'}</span>
                             </span>
                             <span className="text-xs text-stone-500 dark:text-stone-400 font-mono font-medium">{race.date}</span>
                             <span className="text-[11px] text-stone-500 dark:text-stone-400 font-medium">({dDay.text})</span>

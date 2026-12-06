@@ -165,7 +165,7 @@ export function validateBackupJSON(rawContent: string): BackupValidationResult {
         },
         runningGoals: goals || {
           target10k: '00:39:59',
-          targetHalf: '01:29:59',
+          targetHalf: '01:29:29',
           targetFull: '03:09:59',
         },
         trainingSessions: sessions,

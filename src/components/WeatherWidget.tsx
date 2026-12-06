@@ -195,7 +195,7 @@ export function getDailyForecastRunnerAdvice(
   }
   if (maxTemp >= 12 && maxTemp <= 22) {
     return {
-      tag: '🏃‍♂️ 포인트(인터벌/지속주) 최적',
+      tag: '🏃 포인트(인터벌/지속주) 최적',
       badgeColor: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40',
       tip: '마라톤 훈련 골든 기온대입니다! 인터벌, 템포런, 주말 LSD 등 강도 높은 훈련을 배치하기에 가장 좋습니다.',
     };
@@ -403,7 +403,7 @@ export const WeatherProvider: React.FC<{ children: React.ReactNode }> = ({ child
             iconColor: 'text-amber-400',
             badgeBg: 'bg-amber-500/15 border-amber-500/30',
             runnerAdvice: {
-              tag: '🏃‍♂️ 포인트(인터벌/지속주) 최적',
+              tag: '🏃 포인트(인터벌/지속주) 최적',
               badgeColor: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40',
               tip: '마라톤 훈련 골든 기온대입니다! 심폐를 자극하는 인터벌이나 장거리 지속주 훈련에 최적입니다.',
             },
@@ -445,7 +445,7 @@ export const WeatherProvider: React.FC<{ children: React.ReactNode }> = ({ child
             iconColor: 'text-amber-300',
             badgeBg: 'bg-amber-400/15 border-amber-400/30',
             runnerAdvice: {
-              tag: '🏃‍♂️ 포인트(인터벌/지속주) 최적',
+              tag: '🏃 포인트(인터벌/지속주) 최적',
               badgeColor: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40',
               tip: '쾌적하고 선선한 가을 날씨로 목표 페이스 질주 및 빌드업 훈련에 적합합니다.',
             },
@@ -720,7 +720,7 @@ const WeatherPopupCard: React.FC<WeatherPopupCardProps> = ({
       {gearAdvice && (
         <div className="p-2.5 rounded-xl bg-emerald-50/80 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 space-y-1.5">
           <div className="flex items-center gap-1.5 text-emerald-900 dark:text-emerald-300 font-bold text-[11px] whitespace-nowrap">
-            <span>🏃‍♂️ 오늘의 러닝 복장 가이드</span>
+            <span>🏃 오늘의 러닝 복장 가이드</span>
           </div>
           <div className="text-stone-900 dark:text-white font-semibold text-[11px] keep-all">{gearAdvice.gear}</div>
           <p className="text-[10px] text-stone-600 dark:text-stone-300 leading-relaxed border-t border-emerald-200/50 dark:border-emerald-800/50 pt-1 keep-all">
@@ -896,9 +896,11 @@ export const ThreeDayWeatherForecast: React.FC = () => {
                       {item.runnerAdvice.tag}
                     </span>
                   </div>
-                  <p className="text-[10px] text-stone-600 dark:text-stone-300 leading-relaxed keep-all">
-                    {item.runnerAdvice.tip}
-                  </p>
+                  {idx === 0 && (
+                    <p className="text-[10px] text-stone-600 dark:text-stone-300 leading-relaxed keep-all">
+                      {item.runnerAdvice.tip}
+                    </p>
+                  )}
                 </div>
               </div>
             );

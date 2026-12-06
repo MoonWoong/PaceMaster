@@ -91,9 +91,11 @@ export default function App() {
   const [runningRecords, setRunningRecords] = useState<RunningRecords>(() =>
     getLocalItem<RunningRecords>('records', DEFAULT_RECORDS)
   );
-  const [runningGoals, setRunningGoals] = useState<RunningGoals>(() =>
-    getLocalItem<RunningGoals>('goals', DEFAULT_GOALS)
-  );
+  const [runningGoals, setRunningGoals] = useState<RunningGoals>(() => {
+    const stored = getLocalItem<RunningGoals>('goals', DEFAULT_GOALS);
+    // 하프 목표는 01:29:29 로 단일화 (예전 저장값 01:29:59 교정)
+    return stored.targetHalf === '01:29:59' ? { ...stored, targetHalf: '01:29:29' } : stored;
+  });
   const [trainingSessions, setTrainingSessions] = useState<TrainingSession[]>(() => {
     const raw = getLocalItem<TrainingSession[]>('training_sessions', DEFAULT_TRAINING_SESSIONS);
     return deduplicateSessions(raw);
@@ -178,7 +180,7 @@ export default function App() {
           sessionsResult.status === 'fulfilled' && sessionsResult.value && sessionsResult.value[0]
             ? ` (최근: ${sessionsResult.value[0].date} ${sessionsResult.value[0].title})`
             : '';
-        setSyncToastMessage(`클라우드 Firestore에서 ${count}개 훈련 세션 및 기록을 최신 동기화했습니다.${latest}`);
+        setSyncToastMessage(`클라우드에서 ${count}개 훈련 세션과 기록을 최신 상태로 동기화했습니다.${latest}`);
         setTimeout(() => setSyncToastMessage(null), 3500);
       }
     } catch (err) {
@@ -500,7 +502,7 @@ export default function App() {
             <div className="w-full mb-4 p-3 rounded-2xl bg-emerald-50/90 dark:bg-emerald-950/70 border border-emerald-300 dark:border-emerald-700/80 shadow-sm flex items-center justify-between gap-3 text-xs text-emerald-950 dark:text-emerald-200">
               <div className="flex items-center gap-2.5">
                 <div className="w-4 h-4 border-2 border-emerald-600 border-t-transparent rounded-full animate-spin shrink-0" />
-                <span className="font-bold">Firestore 클라우드에서 러닝 기록 및 훈련 데이터를 동기화하고 있습니다...</span>
+                <span className="font-bold">클라우드에서 러닝 기록과 훈련 데이터를 동기화하고 있습니다...</span>
               </div>
               <span className="text-[10px] text-emerald-700 dark:text-emerald-400 font-mono">실시간 연결 중</span>
             </div>

@@ -196,8 +196,8 @@ export const DEFAULT_RECORDS: RunningRecords = {
 
 export const DEFAULT_GOALS: RunningGoals = {
   target10k: '00:39:59',
-  targetHalf: '01:29:59',
-  targetFull: '03:09:59',
+  targetHalf: '01:29:29',
+  targetFull: '03:19:59',
   targetRaceName: '2026 JTBC 서울 마라톤 (Sub-310 달성)',
   updatedAt: new Date().toISOString(),
 };

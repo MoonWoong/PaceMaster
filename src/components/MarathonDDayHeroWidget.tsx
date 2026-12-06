@@ -115,9 +115,12 @@ export const MarathonDDayHeroWidget: React.FC<MarathonDDayHeroWidgetProps> = ({
 
     // Preparation progress bar (based on typical 16-week = 112 days marathon cycle)
     const totalCycleDays = 112;
+    // 16주(112일) 준비 주기가 아직 시작되지 않았으면 0% (억지 최소값 없음)
     const progressPct = isPast
       ? 100
-      : Math.min(100, Math.max(5, Math.round(((totalCycleDays - daysLeft) / totalCycleDays) * 100)));
+      : daysLeft >= totalCycleDays
+      ? 0
+      : Math.max(0, Math.round(((totalCycleDays - daysLeft) / totalCycleDays) * 100));
 
     // Target Time & Pace mapping (대회별 개별 목표 기록 우선 적용)
     let targetTime = race.targetTime || '';
@@ -378,10 +381,16 @@ export const MarathonDDayHeroWidget: React.FC<MarathonDDayHeroWidgetProps> = ({
         <div className="flex items-center justify-between text-[11px] text-stone-600 dark:text-stone-300 mb-1.5 font-medium">
           <span className="flex items-center gap-1">
             <Sparkles className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-            <span>대회 대비 준비 주기 진행률 (16주 사이클 기준)</span>
+            <span>대회 대비 준비 주기 (16주 사이클)</span>
           </span>
           <span className="text-emerald-800 dark:text-emerald-400 font-athletic font-bold">
-            {progressPct}% 경과 {isPast ? '(대회 종료)' : daysLeft === 0 ? '(오늘 대회!)' : `(D-${daysLeft})`}
+            {isPast
+              ? '대회 종료'
+              : daysLeft === 0
+              ? '오늘 대회'
+              : daysLeft >= totalCycleDays
+              ? '준비 주기 시작 전'
+              : `${progressPct}% 경과`}
           </span>
         </div>
 

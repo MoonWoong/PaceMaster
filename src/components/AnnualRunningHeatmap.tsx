@@ -172,7 +172,7 @@ export const AnnualRunningHeatmap: React.FC<AnnualRunningHeatmapProps> = ({ sess
       else if (dist > 5) level = 2;
       else if (dist > 0) level = 1;
 
-      if (!isFuture) {
+      if (!isFuture && y === selectedYear) {
         if (dist > 0) {
           totalDist += dist;
           totalRuns += count;

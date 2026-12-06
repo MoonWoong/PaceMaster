@@ -52,7 +52,7 @@ export const GoalProgressBarSection: React.FC<GoalProgressBarSectionProps> = ({
         label: '하프 마라톤 (21.0975km)',
         distKm: 21.0975,
         badgeColor: 'bg-amber-50 dark:bg-amber-950/70 text-amber-900 dark:text-amber-300 border-amber-300 dark:border-amber-700',
-        target: goals.targetHalf || '01:29:59',
+        target: goals.targetHalf || '01:29:29',
         pb: records.pbHalf || '01:36:00',
       },
       {

@@ -124,8 +124,8 @@ export const DashboardAnalyticsDeck: React.FC<DashboardAnalyticsDeckProps> = ({
   // Goals State & Logic (Tab: 'goals')
   // ==========================================
   const [target10k, setTarget10k] = useState(goals?.target10k || '00:39:59');
-  const [targetHalf, setTargetHalf] = useState(goals?.targetHalf || '01:29:59');
-  const [targetFull, setTargetFull] = useState(goals?.targetFull || '03:09:59');
+  const [targetHalf, setTargetHalf] = useState(goals?.targetHalf || '01:29:29');
+  const [targetFull, setTargetFull] = useState(goals?.targetFull || '03:19:59');
   const [evalSelectedDistance, setEvalSelectedDistance] = useState<'10K' | '하프' | '풀코스'>('풀코스');
   const [isSavingGoals, setIsSavingGoals] = useState(false);
   const [goalsSavedAlert, setGoalsSavedAlert] = useState(false);
@@ -564,7 +564,7 @@ export const DashboardAnalyticsDeck: React.FC<DashboardAnalyticsDeckProps> = ({
                   type="text"
                   value={targetHalf}
                   onChange={(e) => setTargetHalf(e.target.value)}
-                  placeholder="01:29:59"
+                  placeholder="01:29:29"
                   className="h-10 w-full px-3 py-2 glass-input rounded-xl text-xs font-mono font-semibold"
                 />
               </div>

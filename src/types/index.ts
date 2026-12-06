@@ -57,7 +57,7 @@ export interface RunningRecords {
 
 export interface RunningGoals {
   target10k: string; // "00:39:59"
-  targetHalf: string; // "01:29:59"
+  targetHalf: string; // "01:29:29"
   targetFull: string; // "03:09:59"
   targetRaceName?: string;
   updatedAt?: string;

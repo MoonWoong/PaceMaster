@@ -113,10 +113,6 @@ export const TabMarathonRaces: React.FC<TabMarathonRacesProps> = ({
     setSelectedDays(['월요일', '화요일', '수요일', '목요일', '금요일']);
   };
 
-  const selectMondayOnly = () => {
-    setSelectedDays(['월요일']);
-  };
-
   const resetFilters = () => {
     setSelectedRegions([]);
     setSelectedCourses([]);
@@ -414,14 +410,6 @@ export const TabMarathonRaces: React.FC<TabMarathonRacesProps> = ({
                     className="px-2 py-0.5 rounded text-[11px] font-semibold bg-stone-100 dark:bg-stone-800 hover:bg-rose-100 dark:hover:bg-rose-950/60 text-stone-700 dark:text-stone-300 hover:text-rose-900 dark:hover:text-rose-300 border border-stone-300 dark:border-stone-700 transition-colors cursor-pointer"
                   >
                     평일(월~금)
-                  </button>
-                  <button
-                    type="button"
-                    onClick={selectMondayOnly}
-                    className="px-2 py-0.5 rounded text-[11px] font-semibold bg-amber-100 dark:bg-amber-950/60 hover:bg-amber-200 dark:hover:bg-amber-900/60 text-amber-900 dark:text-amber-200 border border-amber-300 dark:border-amber-700/60 transition-colors cursor-pointer"
-                    title="월요일 대회만 필터링합니다"
-                  >
-                    월요일({dayCounts['월요일'] || 0})
                   </button>
                 </div>
 

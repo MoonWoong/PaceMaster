@@ -1030,10 +1030,10 @@ export function analyzeRunnerState(
     fatigueRisk = '주의(과부하 위험)';
   } else if (acwr < 0.75) {
     fatigueRisk = '부족(언더트레이닝)';
-  } else if (acwr >= 0.8 && acwr <= 1.25) {
+  } else if (acwr >= 0.8 && acwr <= 1.3) {
     fatigueRisk = '안전(스위트스팟)';
   } else {
-    fatigueRisk = acwr > 1.25 ? '주의(과부하 위험)' : '회복권장';
+    fatigueRisk = acwr > 1.3 ? '주의(과부하 위험)' : '회복권장';
   }
 
   // 5. Detailed Mileage & Intensity Adaptive Adjustment Logic

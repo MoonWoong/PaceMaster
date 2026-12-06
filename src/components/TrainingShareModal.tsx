@@ -379,14 +379,14 @@ export const TrainingShareModal: React.FC<TrainingShareModalProps> = ({
     ctx.fillStyle = glowGradient;
     ctx.fillRect(0, 0, width, height);
 
-    // 5. Header Branding: 'RunningMoon : Go FASTER'
+    // 5. Header Branding: 'PaceMaster : GO FASTER'
     let currentY = topStartY;
 
     ctx.save();
     ctx.font = '900 22px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
     ctx.fillStyle = currentTheme.accent1;
     ctx.letterSpacing = '2px';
-    ctx.fillText('RunningMoon : Go FASTER', paddingX, currentY);
+    ctx.fillText('PaceMaster : GO FASTER', paddingX, currentY);
 
     if (format === 'story' || format === 'portrait') {
       const tagText = 'OFFICIAL WORKOUT REPORT';
@@ -705,7 +705,7 @@ export const TrainingShareModal: React.FC<TrainingShareModalProps> = ({
     ctx.fillStyle = currentTheme.textPrimary;
     ctx.fillText('PaceMaster Club', paddingX, footerY + 8);
 
-    const rightText = 'RUNNINGMOON ATHLETIC SUITE';
+    const rightText = 'PACEMASTER ATHLETIC SUITE';
     ctx.font = 'bold 15px -apple-system, BlinkMacSystemFont, sans-serif';
     ctx.fillStyle = currentTheme.accent2;
     const rightW = ctx.measureText(rightText).width;
@@ -750,7 +750,7 @@ export const TrainingShareModal: React.FC<TrainingShareModalProps> = ({
 
     const link = document.createElement('a');
     const safeTitle = cleanTitle.replace(/[^a-zA-Z0-9가-힣]/g, '_');
-    link.download = `${session.date}_${safeTitle}_RunningMoon.png`;
+    link.download = `${session.date}_${safeTitle}_PaceMaster.png`;
     link.href = canvas.toDataURL('image/png', 1.0);
     link.click();
   };
@@ -780,13 +780,13 @@ export const TrainingShareModal: React.FC<TrainingShareModalProps> = ({
       }
 
       const safeTitle = cleanTitle.replace(/[^a-zA-Z0-9가-힣]/g, '_');
-      const file = new File([blob], `${session.date}_${safeTitle}_RunningMoon.png`, {
+      const file = new File([blob], `${session.date}_${safeTitle}_PaceMaster.png`, {
         type: 'image/png',
       });
 
       const shareData: ShareData = {
-        title: `[RunningMoon] ${cleanTitle}`,
-        text: `🏃‍♂️ ${session.date} 러닝 훈련 요약\n거리: ${session.totalDistanceKm}km | 시간: ${session.totalTime} | 페이스: ${session.avgPace}/km | 심박: ${session.avgHr}bpm\nPaceMaster Club #RunningMoon #GoFASTER`,
+        title: `[PaceMaster] ${cleanTitle}`,
+        text: `🏃‍♂️ ${session.date} 러닝 훈련 요약\n거리: ${session.totalDistanceKm}km | 시간: ${session.totalTime} | 페이스: ${session.avgPace}/km | 심박: ${session.avgHr}bpm\nPaceMaster Club #PaceMaster #GoFASTER`,
         files: [file],
       };
 
@@ -832,7 +832,7 @@ export const TrainingShareModal: React.FC<TrainingShareModalProps> = ({
         : '';
 
     const parts = [
-      `🏃‍♂️ [RunningMoon : Go FASTER]`,
+      `🏃‍♂️ [PaceMaster : Go FASTER]`,
       `🏷️ 훈련: ${cleanTitle}`,
       selectedMetrics.date ? `📅 날짜: ${session.date}` : '',
       `📍 거리: ${session.totalDistanceKm} km`,
@@ -847,7 +847,7 @@ export const TrainingShareModal: React.FC<TrainingShareModalProps> = ({
       lapsSummary,
       selectedMetrics.notes && session.notes ? `📝 메모: ${session.notes}` : '',
       `PaceMaster Club`,
-      `#RunningMoon #GoFASTER #PaceMaster #러닝 #마라톤`,
+      `#PaceMaster #GoFASTER #PaceMaster #러닝 #마라톤`,
     ].filter(Boolean);
 
     const text = parts.join('\n');
@@ -901,7 +901,7 @@ export const TrainingShareModal: React.FC<TrainingShareModalProps> = ({
               <h3 className="text-base sm:text-lg font-bold text-stone-900 dark:text-white flex items-center gap-2">
                 <span>러닝 훈련 기록 이미지 공유 카드 생성</span>
                 <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950 text-emerald-900 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700 font-semibold font-mono">
-                  RunningMoon
+                  PaceMaster
                 </span>
               </h3>
               <p className="text-xs text-stone-500 dark:text-stone-400">
