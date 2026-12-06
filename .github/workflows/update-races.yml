@@ -1,0 +1,43 @@
+name: 대회 일정 자동 갱신 (마라톤GO)
+
+# PaceMaster '전체 대회' 탭의 대회 일정을 매일 자동으로 갱신한다.
+# scripts/update_races.py 가 마라톤GO의 최신 대회 데이터를 읽어
+# src/data/scrapedMarathons.json 과 src/data/racesMeta.json 을 다시 쓴다.
+# 변경이 있을 때만 커밋하므로, 평소에는 조용히 끝난다.
+
+on:
+  schedule:
+    # 매일 06:00 KST (21:00 UTC)
+    - cron: "0 21 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update-races
+  cancel-in-progress: false
+
+jobs:
+  update-races:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: 저장소 체크아웃
+        uses: actions/checkout@v4
+
+      - name: 마라톤GO 대회 일정 수집
+        run: python3 scripts/update_races.py
+
+      - name: 변경된 일정 커밋·푸시
+        run: |
+          set -e
+          git add src/data/scrapedMarathons.json src/data/racesMeta.json
+          if git diff --cached --quiet; then
+            echo "변경된 대회 일정이 없습니다."
+            exit 0
+          fi
+          git config user.name "PaceMaster Bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "chore(data): 대회 일정 자동 갱신 ($(TZ=Asia/Seoul date +%Y-%m-%d))"
+          git push

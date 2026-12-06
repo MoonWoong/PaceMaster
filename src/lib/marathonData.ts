@@ -1,5 +1,6 @@
 import { MarathonEvent } from '../types';
 import SCRAPED_RACES_DATA from '../data/scrapedMarathons.json';
+import RACES_META from '../data/racesMeta.json';
 
 /**
  * Curated major premier marathon races
@@ -187,6 +188,122 @@ function buildCombinedRaces(): MarathonEvent[] {
 }
 
 export const MOCK_MARATHON_RACES: MarathonEvent[] = buildCombinedRaces();
+
+/** 대회 일정 데이터 묶음 (목록 + 최근 갱신일) */
+export interface MarathonRaceDataset {
+  races: MarathonEvent[];
+  updatedAt: string | null;
+}
+
+const RACES_REMOTE_BASE =
+  'https://raw.githubusercontent.com/MoonWoong/PaceMaster/main/src/data';
+const RACES_CACHE_KEY = 'pacemaster.racesDataset.v1';
+const RACES_CACHE_TTL_MS = 6 * 60 * 60 * 1000; // 6시간
+
+/** 앱 빌드 시 포함된 대회 일정 (자동 갱신 실패 시 그대로 사용) */
+export function getBundledRaceDataset(): MarathonRaceDataset {
+  return {
+    races: MOCK_MARATHON_RACES,
+    updatedAt: typeof RACES_META?.updatedAt === 'string' ? RACES_META.updatedAt : null,
+  };
+}
+
+function isValidRace(value: unknown): value is MarathonEvent {
+  if (!value || typeof value !== 'object') return false;
+  const race = value as Partial<MarathonEvent>;
+  return (
+    typeof race.id === 'string' &&
+    typeof race.title === 'string' &&
+    typeof race.date === 'string' &&
+    /^\d{4}-\d{2}-\d{2}$/.test(race.date) &&
+    Array.isArray(race.courses)
+  );
+}
+
+function dedupeUpcoming(races: MarathonEvent[]): MarathonEvent[] {
+  const todayStr = getTodayDateStr();
+  const seen = new Set<string>();
+  const result: MarathonEvent[] = [];
+  for (const race of races) {
+    if (!race || race.date < todayStr) continue;
+    const key = `${normalizeTitle(race.title)}_${race.date}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    result.push(race);
+  }
+  return result.sort((a, b) => a.date.localeCompare(b.date));
+}
+
+function readCachedDataset(): MarathonRaceDataset | null {
+  try {
+    const raw = localStorage.getItem(RACES_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { savedAt?: number; races?: unknown; updatedAt?: unknown };
+    if (!parsed || typeof parsed.savedAt !== 'number') return null;
+    if (Date.now() - parsed.savedAt > RACES_CACHE_TTL_MS) return null;
+    if (!Array.isArray(parsed.races)) return null;
+    return {
+      races: dedupeUpcoming(parsed.races.filter(isValidRace)),
+      updatedAt: typeof parsed.updatedAt === 'string' ? parsed.updatedAt : null,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function writeCachedDataset(dataset: MarathonRaceDataset): void {
+  try {
+    localStorage.setItem(
+      RACES_CACHE_KEY,
+      JSON.stringify({ savedAt: Date.now(), updatedAt: dataset.updatedAt, races: dataset.races })
+    );
+  } catch {
+    // 저장 공간이 없으면 캐시를 건너뛴다.
+  }
+}
+
+async function fetchJson(url: string): Promise<unknown> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 10000);
+  try {
+    const response = await fetch(url, { signal: controller.signal, cache: 'no-cache' });
+    if (!response.ok) return null;
+    return await response.json();
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * 매일 자동 갱신되는 최신 대회 일정을 가져온다.
+ * 앱 내장 데이터와 같은 형식이며, 실패하면 null을 돌려준다.
+ */
+export async function fetchLatestRaceDataset(): Promise<MarathonRaceDataset | null> {
+  const cached = readCachedDataset();
+  if (cached) return cached;
+
+  const cacheKey = `?d=${getTodayDateStr()}`;
+  try {
+    const [racesRaw, metaRaw] = await Promise.all([
+      fetchJson(`${RACES_REMOTE_BASE}/scrapedMarathons.json${cacheKey}`),
+      fetchJson(`${RACES_REMOTE_BASE}/racesMeta.json${cacheKey}`),
+    ]);
+    if (!Array.isArray(racesRaw)) return null;
+    const races = dedupeUpcoming(racesRaw.filter(isValidRace));
+    if (races.length < 10) return null;
+    const meta = metaRaw as { updatedAt?: unknown } | null;
+    const dataset: MarathonRaceDataset = {
+      races,
+      updatedAt: meta && typeof meta.updatedAt === 'string' ? meta.updatedAt : null,
+    };
+    writeCachedDataset(dataset);
+    return dataset;
+  } catch {
+    return null;
+  }
+}
 
 export interface MarathonFilterOptions {
   selectedRegions: string[];

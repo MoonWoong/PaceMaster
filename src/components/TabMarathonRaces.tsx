@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   Trophy,
   Filter,
@@ -21,6 +21,8 @@ import {
   getFilteredMarathons,
   calculateDDay,
   getTodayDateStr,
+  getBundledRaceDataset,
+  fetchLatestRaceDataset,
 } from '../lib/marathonData';
 import { verifyRunnerSecurityKey } from '../lib/security';
 
@@ -39,8 +41,10 @@ export const TabMarathonRaces: React.FC<TabMarathonRacesProps> = ({
   const [statusFilter, setStatusFilter] = useState<'전체' | '접수중' | '접수예정'>('전체');
   const [searchQuery, setSearchQuery] = useState('');
   const [visibleLimit, setVisibleLimit] = useState(20);
-  const [isRefreshing, setIsRefreshing] = useState(false);
-  const [refreshMessage, setRefreshMessage] = useState('');
+  const [isSyncing, setIsSyncing] = useState(false);
+  const [lastUpdated, setLastUpdated] = useState<string | null>(
+    () => getBundledRaceDataset().updatedAt
+  );
   const [registeredMessage, setRegisteredMessage] = useState('');
 
   // Available filter options
@@ -122,20 +126,23 @@ export const TabMarathonRaces: React.FC<TabMarathonRacesProps> = ({
     setSearchQuery('');
   };
 
-  // Sync / Refresh button with Runner Security Key Authentication
-  const handleRefresh = async () => {
-    const authorized = await verifyRunnerSecurityKey('마라톤GO 실시간 대회 일정 스크래핑 동기화');
-    if (!authorized) return;
-
-    setIsRefreshing(true);
-    setRefreshMessage('마라톤GO 최신 실시간 스크래핑 DB와 동기화 중 (과거 대회 자동 제외)...');
-    setTimeout(() => {
-      setRaces([...MOCK_MARATHON_RACES]);
-      setIsRefreshing(false);
-      setRefreshMessage('✅ 오늘 기준 다가오는 최신 마라톤 일정이 성공적으로 동기화되었습니다. (지난 대회 제외 완료)');
-      setTimeout(() => setRefreshMessage(''), 3500);
-    }, 600);
-  };
+  // 매일 자동으로 갱신된 최신 대회 일정을 불러온다 (실패하면 앱 내장 일정 유지)
+  useEffect(() => {
+    let alive = true;
+    setIsSyncing(true);
+    fetchLatestRaceDataset()
+      .then((dataset) => {
+        if (!alive || !dataset) return;
+        setRaces(dataset.races);
+        if (dataset.updatedAt) setLastUpdated(dataset.updatedAt);
+      })
+      .finally(() => {
+        if (alive) setIsSyncing(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   // Filtered upcoming races (strictly on or after today)
   const filteredRaces = useMemo(() => {
@@ -214,28 +221,27 @@ export const TabMarathonRaces: React.FC<TabMarathonRacesProps> = ({
                 </span>
               </h2>
               <p className="text-xs text-stone-600 dark:text-stone-400">
-                마라톤GO 실시간 스크래핑 연동 (오늘 기준 지난 대회 자동 제외 · 다가오는 최신 대회 실시간 제공)
+                마라톤GO 최신 일정을 매일 오전 6시에 자동으로 받아옵니다 (오늘 기준 지난 대회 자동 제외)
               </p>
             </div>
           </div>
 
           <div className="flex items-center gap-2">
-            <button
-              onClick={handleRefresh}
-              disabled={isRefreshing}
-              className="h-10 sm:h-11 w-full sm:w-auto px-4 text-xs sm:text-sm font-bold text-white bg-gradient-to-r from-emerald-600 to-emerald-700 hover:from-emerald-500 hover:to-emerald-600 rounded-xl transition-all shadow-xs cursor-pointer flex items-center justify-center gap-1.5 border border-emerald-500"
-            >
-              <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin' : ''}`} />
-              <span>{isRefreshing ? '동기화 중...' : '최신 일정 새로고침'}</span>
-            </button>
+            <div className="flex items-center gap-2 h-10 sm:h-11 px-3.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-300 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300">
+              <RefreshCw className={`w-3.5 h-3.5 shrink-0 ${isSyncing ? 'animate-spin' : ''}`} />
+              <div className="leading-tight">
+                <p className="text-[11px] sm:text-xs font-bold">매일 자동 업데이트</p>
+                <p className="text-[10px] font-medium text-emerald-700/80 dark:text-emerald-400/80">
+                  {isSyncing
+                    ? '최신 일정 확인 중...'
+                    : lastUpdated
+                      ? `최근 갱신 ${lastUpdated} · 마라톤GO`
+                      : '마라톤GO 기준'}
+                </p>
+              </div>
+            </div>
           </div>
         </div>
-
-        {refreshMessage && (
-          <div className="mb-4 p-3 rounded-xl bg-amber-100 dark:bg-amber-950/60 text-amber-900 dark:text-amber-200 border border-amber-300 dark:border-amber-800 text-xs font-medium">
-            {refreshMessage}
-          </div>
-        )}
 
         {/* Filter Checkboxes Box */}
         <div className="p-4 rounded-xl bg-stone-50 dark:bg-stone-850 border border-stone-200 dark:border-stone-800 space-y-4">
