@@ -388,7 +388,7 @@ export const MarathonDDayHeroWidget: React.FC<MarathonDDayHeroWidgetProps> = ({
               ? '대회 종료'
               : daysLeft === 0
               ? '오늘 대회'
-              : daysLeft >= totalCycleDays
+              : daysLeft >= 112
               ? '준비 주기 시작 전'
               : `${progressPct}% 경과`}
           </span>
