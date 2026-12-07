@@ -1939,6 +1939,12 @@ export const TabTrainingPlan: React.FC<TabTrainingPlanProps> = ({
               const isB = r.priority === 'B';
               const liveRaceDDay = liveDDay(r.raceDate);
               const liveRaceName = resolveCurrentRaceName(r.raceName, races);
+              const liveRaceRecord = (races || []).find((race) => race.date === r.raceDate);
+              const liveTargetTime = liveRaceRecord?.targetTime || r.targetTime;
+              const liveTargetPace =
+                liveTargetTime && r.courseDistKm > 0
+                  ? formatPace(parseTimeToSeconds(liveTargetTime) / r.courseDistKm)
+                  : r.targetPace;
               return (
                 <div
                   key={r.raceId || `${r.raceName}-${rIdx}`}
@@ -1978,10 +1984,10 @@ export const TabTrainingPlan: React.FC<TabTrainingPlanProps> = ({
                     <span>일정: <strong className="text-stone-700 dark:text-stone-300 font-mono">{r.raceDate}</strong></span>
                   </div>
 
-                  {r.targetPace && (
+                  {liveTargetPace && (
                     <div className="text-[11px] text-stone-600 dark:text-stone-300 mt-1">
-                      목표 페이스: <strong className="text-rose-900 dark:text-rose-400 font-mono">{r.targetPace}/km</strong>
-                      {r.targetTime && <span className="text-stone-500 dark:text-stone-400 font-mono ml-1">({r.targetTime})</span>}
+                      목표 페이스: <strong className="text-rose-900 dark:text-rose-400 font-mono">{liveTargetPace}/km</strong>
+                      {liveTargetTime && <span className="text-stone-500 dark:text-stone-400 font-mono ml-1">({liveTargetTime})</span>}
                     </div>
                   )}
 
