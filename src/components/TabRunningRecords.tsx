@@ -1824,7 +1824,7 @@ export const TabRunningRecords: React.FC<TabRunningRecordsProps> = ({
                 </p>
                 <div className="flex flex-wrap items-center gap-2 pt-1 text-[11px]">
                   <span className="px-2.5 py-1 rounded-lg bg-white/90 dark:bg-stone-800 text-stone-700 dark:text-stone-200 border border-emerald-200 dark:border-emerald-700 font-mono whitespace-nowrap">
-                    🏃 LSD(장거리): <strong className="text-emerald-800 dark:text-emerald-300">{targetRaceAnalysis ? `${targetRaceAnalysis.taperingLsdDistKm}km` : (effectiveCourse === '풀코스' ? '26km' : effectiveCourse === '하프' ? '18km' : '14km')}</strong>
+                    🏃 LSD(장거리): <strong className="text-emerald-800 dark:text-emerald-300">{planWeekDays ? `${planWeekLsdKm(activePlan)}km` : targetRaceAnalysis ? `${targetRaceAnalysis.taperingLsdDistKm}km` : (effectiveCourse === '풀코스' ? '26km' : effectiveCourse === '하프' ? '18km' : '14km')}</strong>
                   </span>
                   <span className="px-2.5 py-1 rounded-lg bg-white/90 dark:bg-stone-800 text-stone-700 dark:text-stone-200 border border-rose-200 dark:border-rose-700 font-mono whitespace-nowrap">
                     ⚡ 스피드 종목: <strong className="text-rose-800 dark:text-rose-300">{effectiveSpeedType}</strong>
