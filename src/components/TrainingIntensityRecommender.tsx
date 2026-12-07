@@ -87,7 +87,7 @@ export const TrainingIntensityRecommender: React.FC<TrainingIntensityRecommender
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-200/80 dark:border-stone-700/80 pb-2.5">
           <div className="flex items-center gap-2 text-xs font-semibold text-emerald-900 dark:text-emerald-300">
             <Zap className="w-4 h-4 text-emerald-700 dark:text-emerald-400 flex-shrink-0" />
-            <span className="keep-all">스포츠 사이언스 훈련 부하 진단 (어제 {analysis.acwrBaseDateLabel} 기준):</span>
+            <span className="keep-all">훈련 부하 진단 (어제 {analysis.acwrBaseDateLabel} 기준):</span>
           </div>
 
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs font-mono">
@@ -105,7 +105,7 @@ export const TrainingIntensityRecommender: React.FC<TrainingIntensityRecommender
               ACWR 지수:{' '}
               <strong
                 className={
-                  analysis.acwr > 1.25
+                  analysis.acwr > 1.3
                     ? 'text-rose-900 dark:text-rose-400 font-athletic'
                     : analysis.acwr >= 0.85
                     ? 'text-emerald-800 dark:text-emerald-400 font-athletic'
@@ -146,7 +146,7 @@ export const TrainingIntensityRecommender: React.FC<TrainingIntensityRecommender
           >
             {analysis.recommendedLevel === '회복' && (
               <span className="absolute top-3 right-3 text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950/80 text-emerald-900 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800 whitespace-nowrap">
-                ⭐ AI 강력 추천
+                ⭐ 추천
               </span>
             )}
             <div>
@@ -181,7 +181,7 @@ export const TrainingIntensityRecommender: React.FC<TrainingIntensityRecommender
           >
             {analysis.recommendedLevel === '유지' && (
               <span className="absolute top-3 right-3 text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950/80 text-emerald-900 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800 whitespace-nowrap">
-                ⭐ AI 강력 추천
+                ⭐ 추천
               </span>
             )}
             <div>
@@ -216,7 +216,7 @@ export const TrainingIntensityRecommender: React.FC<TrainingIntensityRecommender
           >
             {analysis.recommendedLevel === '강화' && (
               <span className="absolute top-3 right-3 text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-100 dark:bg-rose-950/80 text-rose-900 dark:text-rose-300 border border-rose-300 dark:border-rose-800 whitespace-nowrap">
-                ⭐ AI 강력 추천
+                ⭐ 추천
               </span>
             )}
             <div>

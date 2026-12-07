@@ -315,7 +315,7 @@ export const TrainingAnalyticsDashboard: React.FC<TrainingAnalyticsDashboardProp
 
     let score = '이상적 (80:20)';
     let badgeColor = 'text-emerald-400 bg-emerald-500/10 border-emerald-500/30';
-    let feedback = '유산소 기초(Zone 1-2) 비율이 75% 이상으로 부상 없는 80:20 양극화 훈련을 모범적으로 실천하고 있습니다!';
+    let feedback = '유산소 기초(Zone 1-2) 비율이 75% 이상으로 80:20 양극화 훈련 기준을 충족합니다.';
 
     if (lowPct < 65) {
       score = '고강도 과다 (부상 위험)';
@@ -627,7 +627,7 @@ export const TrainingAnalyticsDashboard: React.FC<TrainingAnalyticsDashboardProp
         .attr('y', 34)
         .attr('fill', '#78716c')
         .attr('font-size', '11px')
-        .text('80:20 최적 타겟');
+        .text('저강도 비율');
     }
   }, [intensityData, hoveredZone, polarizedRatio]);
 
@@ -848,7 +848,7 @@ export const TrainingAnalyticsDashboard: React.FC<TrainingAnalyticsDashboardProp
               </h4>
             </div>
             <span className="text-[11px] px-2 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950/60 text-emerald-900 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800 font-semibold">
-              80:20 Polarized
+              폴라라이즈드
             </span>
           </div>
 
@@ -862,9 +862,6 @@ export const TrainingAnalyticsDashboard: React.FC<TrainingAnalyticsDashboardProp
                 ? '최근 12주간'
                 : '전체 기간'}{' '}
               누적 훈련 거리: <strong className="text-emerald-800 dark:text-emerald-300 font-bold">{totalIntensityDist} km</strong>
-            </span>
-            <span className="text-[10px] text-stone-500 dark:text-stone-400 font-medium">
-              80:20 양극화 기준
             </span>
           </div>
 
@@ -915,7 +912,7 @@ export const TrainingAnalyticsDashboard: React.FC<TrainingAnalyticsDashboardProp
           <div className="mt-3 p-2.5 rounded-xl bg-stone-50 dark:bg-stone-900 border border-stone-200 dark:border-stone-800 text-xs flex items-start gap-2 shadow-2xs">
             <ShieldCheck className="w-4 h-4 text-emerald-700 dark:text-emerald-400 flex-shrink-0 mt-0.5" />
             <div className="text-[11px] leading-relaxed">
-              <span className="font-bold text-stone-900 dark:text-white">80:20 코칭 평가: </span>
+              <span className="font-bold text-stone-900 dark:text-white">코칭 평가: </span>
               <span className="text-stone-700 dark:text-stone-300">{polarizedRatio.feedback}</span>
             </div>
           </div>

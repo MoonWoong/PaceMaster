@@ -55,6 +55,7 @@ import {
 } from '../lib/comprehensivePlanGenerator';
 import { parseTimeToSeconds, formatSecondsToTime, formatPace, getTrainingPaces } from '../lib/vdot';
 import { calculateDDay } from '../lib/marathonData';
+import { liveDDay, resolveCurrentRaceName, resolvePlanText } from '../lib/planConsistency';
 import { verifyRunnerSecurityKey } from '../lib/security';
 import { saveWeeklyPlanSettings } from '../lib/firebase';
 
@@ -1396,7 +1397,7 @@ export const TabTrainingPlan: React.FC<TabTrainingPlanProps> = ({
               {activePlan.settings.goalMode === 'race' && activePlan.targetRaceSummary ? (
                 <span className="px-2.5 py-0.5 rounded-full text-xs font-extrabold bg-rose-100 text-rose-900 border border-rose-300 flex items-center gap-1">
                   <Trophy className="w-3.5 h-3.5 text-rose-700" />
-                  {activePlan.targetRaceSummary.raceName} ({activePlan.targetRaceSummary.course}) {activePlan.targetRaceSummary.dDayText} · {activePlan.targetRaceSummary.raceDate}
+                  {resolveCurrentRaceName(activePlan.targetRaceSummary.raceName, races)} ({activePlan.targetRaceSummary.course}) {liveDDay(activePlan.targetRaceSummary.raceDate).text} · {activePlan.targetRaceSummary.raceDate}
                 </span>
               ) : activePlan.settings.goalMode === 'target_goal' && activePlan.targetRaceSummary ? (
                 <span className="px-2.5 py-0.5 rounded-full text-xs font-extrabold bg-amber-100 text-amber-900 border border-amber-300 flex items-center gap-1">
@@ -1927,7 +1928,7 @@ export const TabTrainingPlan: React.FC<TabTrainingPlanProps> = ({
               복합 주기화 설계 전략 & 원리
             </div>
             <p className="text-stone-700 leading-relaxed">
-              {activePlan.multiRaceSummary.multiRaceStrategyDescription}
+              {resolvePlanText(activePlan.multiRaceSummary.multiRaceStrategyDescription, races)}
             </p>
           </div>
 
@@ -1936,6 +1937,8 @@ export const TabTrainingPlan: React.FC<TabTrainingPlanProps> = ({
             {activePlan.multiRaceSummary.activeRaces.map((r, rIdx) => {
               const isMainA = r.priority === 'A' || r.isMainTarget;
               const isB = r.priority === 'B';
+              const liveRaceDDay = liveDDay(r.raceDate);
+              const liveRaceName = resolveCurrentRaceName(r.raceName, races);
               return (
                 <div
                   key={r.raceId || `${r.raceName}-${rIdx}`}
@@ -1960,12 +1963,14 @@ export const TabTrainingPlan: React.FC<TabTrainingPlanProps> = ({
                       {r.priority}등급 레이스
                     </span>
                     <span className="text-xs font-black font-athletic text-stone-800 dark:text-stone-200">
-                      {r.dDayText} ({r.dDayDays}일 남음)
+                      {liveRaceDDay.isPassed
+                        ? liveRaceDDay.text
+                        : `${liveRaceDDay.text} (${liveRaceDDay.daysDiff}일 남음)`}
                     </span>
                   </div>
 
                   <h5 className="font-extrabold text-stone-900 dark:text-white text-sm tracking-tight truncate">
-                    {r.raceName}
+                    {liveRaceName}
                   </h5>
                   <div className="text-[11px] text-stone-500 dark:text-stone-400 flex items-center gap-2 mt-0.5">
                     <span>코스: <strong className="text-stone-700 dark:text-stone-300">{r.course}</strong></span>
@@ -1996,7 +2001,7 @@ export const TabTrainingPlan: React.FC<TabTrainingPlanProps> = ({
           <div className="mt-3.5 p-3 rounded-xl bg-white dark:bg-stone-850 border border-stone-200/90 dark:border-stone-750 text-xs text-stone-600 dark:text-stone-300 flex items-start gap-2">
             <Info className="w-4 h-4 text-indigo-700 dark:text-indigo-400 flex-shrink-0 mt-0.5" />
             <div className="leading-relaxed">
-              {activePlan.multiRaceSummary.coachingGuidance}
+              {resolvePlanText(activePlan.multiRaceSummary.coachingGuidance, races)}
             </div>
           </div>
         </section>
@@ -2396,7 +2401,7 @@ export const TabTrainingPlan: React.FC<TabTrainingPlanProps> = ({
               <Target className="w-4 h-4 text-amber-300 flex-shrink-0 mt-0.5" />
               <div>
                 <span className="font-bold text-white">이번 주 훈련 목적 & 전략: </span>
-                <span>{currentWeek.focus}</span>
+                <span>{resolvePlanText(currentWeek.focus, races)}</span>
                 <div className="text-stone-400 text-xs mt-0.5">{currentWeek.phaseDescription}</div>
               </div>
             </div>
@@ -2437,7 +2442,7 @@ export const TabTrainingPlan: React.FC<TabTrainingPlanProps> = ({
                       key={`${ur.raceName}-${urIdx}`}
                       className="px-2 py-0.5 rounded-md bg-white/10 border border-white/15 text-[11px] flex items-center gap-1.5"
                     >
-                      <span className="font-bold text-white">{ur.raceName}</span>
+                      <span className="font-bold text-white">{resolveCurrentRaceName(ur.raceName, races)}</span>
                       <span className="text-stone-300">({ur.course})</span>
                       <span className="text-amber-300 font-bold font-athletic">[{ur.status}]</span>
                     </span>

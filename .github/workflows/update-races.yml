@@ -9,6 +9,9 @@ on:
   schedule:
     # 매일 06:00 KST (21:00 UTC)
     - cron: "0 21 * * *"
+    # 백업 실행: GitHub 예약 실행이 몇 시간 늦어지는 경우가 있어 09:10 KST (00:10 UTC)에 한 번 더 확인한다.
+    # 변경이 없으면 커밋하지 않고 조용히 종료된다.
+    - cron: "10 0 * * *"
   workflow_dispatch:
 
 permissions:

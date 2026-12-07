@@ -204,10 +204,10 @@ export function analyzeAndRecommendTrainingIntensity(
       recommendationReason = `어제(${rollingAcwr.baseDateLabel}) 기준 최근 7일(${rollingAcwr.acuteRangeLabel}) 기록된 마일리지가 0km입니다. 처음 러닝을 재개할 때는 무리하지 않고 주 2~3회 편안한 Zone 2 조깅으로 기초 유산소 베이스를 차근차근 다지는 '유지' 단계를 권장합니다.`;
     }
   }
-  // Rule A: Overload / Danger Zone (ACWR > 1.25 or acute surged >= 22%) -> 회복
-  else if (acwr > 1.25 || (completed4Weeks.length >= 2 && trendRatio >= 22)) {
+  // Rule A: Overload / Danger Zone (ACWR > 1.3 or acute surged >= 22%) -> 회복
+  else if (acwr > 1.3 || (completed4Weeks.length >= 2 && trendRatio >= 22)) {
     recommendedLevel = '회복';
-    recommendationReason = `어제(${rollingAcwr.baseDateLabel}) 기준 최근 7일(${rollingAcwr.acuteRangeLabel}) 부하(${acuteLoadKm}km)를 최근 28일 평균(${chronicLoadKm}km)과 비교한 결과, 훈련 부하가 급증하여 ACWR 지수가 ${acwr}(위험/과부하 경계)에 도달했습니다. 피로 누적으로 인한 건·인대 손상을 방지하고 최근 훈련 효과를 온전히 흡수하는 '초회복(Supercompensation)'을 위해 다음 주는 훈련량을 약 25% 줄인 '회복' 단계를 강력히 추천합니다.`;
+    recommendationReason = `어제(${rollingAcwr.baseDateLabel}) 기준 최근 7일(${rollingAcwr.acuteRangeLabel}) 부하(${acuteLoadKm}km)를 최근 28일 평균(${chronicLoadKm}km)과 비교하면 ACWR ${acwr}로, 0.8~1.3 안전 범위를 넘어선 과부하 주의 구간입니다. 피로 누적으로 인한 건·인대 부상을 막고 훈련 효과를 흡수할 수 있도록 다음 주는 훈련량을 약 25~30% 줄인 '회복' 주간을 권장합니다.`;
   }
   // Rule B: Consecutive build for 3+ weeks -> Periodized recovery week
   else if (
@@ -650,16 +650,16 @@ export function analyzeAndRecommendTrainingIntensity(
       회복: {
         level: '회복',
         levelEnglish: 'Recovery / Deload',
-        tagline: '피로 완벽 해소 & 초회복 유도',
-        volumeRatioText: `전주 대비 약 -25% (${recoveryTargetKm}km)`,
+        tagline: '피로 해소 & 회복 주간',
+        volumeRatioText: `전주 대비 약 -28% (${recoveryTargetKm}km)`,
         targetWeeklyKm: recoveryTargetKm,
         longRunKm: recoveryLongRun,
         speedVolumeKm: 0,
-        summary: '부상 없는 롱런을 위해 근피로와 관절 부하를 완전히 털어내는 디로드 주간입니다.',
-        recommendedFor: '최근 3주 이상 증량했거나 ACWR 1.25 초과 과부하 위험 시',
+        summary: '부상 없는 롱런을 위해 근피로와 관절 부하를 덜어내는 디로드 주간입니다.',
+        recommendedFor: '최근 3주 이상 증량했거나 ACWR 1.3 초과 과부하 주의 시',
         keyBenefits: [
-          '근육 및 건·인대 미세 손상 완벽 치유',
-          '글리코겐 저장소 완전 재충전 및 초회복 유도',
+          '근육 및 건·인대 미세 손상 회복',
+          '글리코겐 저장소 재충전',
           '질주(Strides)로 다리 회전력 감각 보존',
         ],
         days: finalRecoveryDays,
@@ -677,7 +677,7 @@ export function analyzeAndRecommendTrainingIntensity(
         keyBenefits: [
           '안정적인 주간 마일리지 리듬 정착',
           '주 1회 크루즈 역치 인터벌로 젖산 내성 유지',
-          '부상 위험 0%의 최적 밸런스 유지',
+          '부상 위험을 낮춘 밸런스 유지',
         ],
         days: finalMaintenanceDays,
       },

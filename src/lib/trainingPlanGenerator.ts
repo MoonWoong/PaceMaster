@@ -1026,7 +1026,7 @@ export function analyzeRunnerState(
   let fatigueRisk: '안전(스위트스팟)' | '주의(과부하 위험)' | '부족(언더트레이닝)' | '회복권장' = '안전(스위트스팟)';
   if (acuteLoadKm === 0) {
     fatigueRisk = '부족(언더트레이닝)';
-  } else if (acwr > 1.35) {
+  } else if (acwr > 1.3) {
     fatigueRisk = '주의(과부하 위험)';
   } else if (acwr < 0.75) {
     fatigueRisk = '부족(언더트레이닝)';
@@ -1063,7 +1063,7 @@ export function analyzeRunnerState(
     if (mileageTrend === '증가세') {
       targetWeeklyVolume = Math.round(Math.min(acuteLoadKm * 1.05, defaultWeeklyBase * 1.15));
       mileageAdjustmentNote = `안정적인 훈련량 상승세(어제 ${rollingAcwr.baseDateLabel} 기준 최근 28일 평균 ${chronicLoadKm}km ➡️ 최근 7일 ${acuteLoadKm}km)를 반영하여 안전 권장 상한(+5%)인 ${targetWeeklyVolume}km로 세팅되었습니다.`;
-      intensityAdjustmentNote = '탁월한 훈련 적응력을 보이고 있어 계획된 포인트(스피드/장거리) 강도를 온전히 소화하도록 배분합니다.';
+      intensityAdjustmentNote = '훈련 적응력이 안정적이라 계획된 포인트(스피드/장거리) 강도를 그대로 소화하도록 배분합니다.';
     } else {
       targetWeeklyVolume = Math.round(Math.max(acuteLoadKm, chronicLoadKm));
       mileageAdjustmentNote = `안정적인 훈련 지속성(ACWR ${acwr}, 어제 ${rollingAcwr.baseDateLabel} 기준 최근 28일 평균 ${chronicLoadKm}km)을 감안하여 몸에 부담 없는 ${targetWeeklyVolume}km로 밸런스를 맞추었습니다.`;

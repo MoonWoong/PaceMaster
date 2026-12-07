@@ -474,7 +474,8 @@ export const HeartRateTrendAnalytics: React.FC<HeartRateTrendAnalyticsProps> = (
 
     const width = 840;
     const height = 300;
-    const margin = { top: 25, right: 35, bottom: 40, left: 45 };
+    // 좌측 "190 bpm" 눈금 라벨이 잘리지 않도록 축 여백을 확보한다.
+    const margin = { top: 25, right: 35, bottom: 40, left: 68 };
     const innerWidth = width - margin.left - margin.right;
     const innerHeight = height - margin.top - margin.bottom;
 
