@@ -502,7 +502,7 @@ function renderStreetCard(
   const titleSize = Math.round(62 * scale);
   const heroSize = Math.round(174 * scale);
   const specValue = Math.round(24 * scale);
-  const lapRowH = Math.round(30 * scale);
+  const lapRowH = Math.round(28 * scale);
 
   const headerTop = Math.round(pad * 0.8);
   const rule1Y = headerTop + 32;
@@ -521,21 +521,21 @@ function renderStreetCard(
   const sideH = d.heroRows.length ? d.heroRows.length * sideRowH + (d.heroRows.length - 1) * 16 : 0;
   const heroH = Math.max(heroBlockH, sideH);
   const heroTop = cursor;
-  cursor = heroTop + heroH + Math.round(30 * scale);
+  cursor = heroTop + heroH + Math.round(26 * scale);
 
   const rule2Y = cursor;
-  cursor += 1 + Math.round(24 * scale);
+  cursor += 1 + Math.round(22 * scale);
 
   const specRows = d.metrics.length;
-  const specRowH = 42;
+  const specRowH = 38;
   const specH = specRows ? specRows * specRowH : 0;
   const specTop = cursor;
-  if (specRows) cursor = specTop + specH + Math.round(26 * scale);
+  if (specRows) cursor = specTop + specH + Math.round(22 * scale);
 
   let splitTop = 0;
   if (d.laps.length) {
     splitTop = cursor;
-    cursor = splitTop + 26 + 10 + d.laps.length * lapRowH + Math.round(26 * scale);
+    cursor = splitTop + 26 + 10 + d.laps.length * lapRowH + Math.round(22 * scale);
   }
 
   let notesTop = 0;
