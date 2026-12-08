@@ -1063,15 +1063,6 @@ export const TrainingShareModal: React.FC<TrainingShareModalProps> = ({
     { key: 'snow', label: '눈', Icon: CloudSnow },
   ];
 
-  // Cadence estimate from average pace (kept in sync with the text summary)
-  const cadenceSpm = useMemo(() => {
-    const paceParts = session.avgPace.split("'");
-    const min = parseInt(paceParts[0], 10) || 5;
-    const sec = parseInt(paceParts[1]?.replace('"', '') || '0', 10) || 0;
-    const totalSec = min * 60 + sec;
-    return Math.min(192, Math.max(168, Math.round(184 - (totalSec - 270) * 0.05)));
-  }, [session.avgPace]);
-
   const buildCardData = (): ShareCardData => {
     const weekdayNames = ['일', '월', '화', '수', '목', '금', '토'];
     const [yy, mm, dd] = session.date.split('-').map((v) => parseInt(v, 10));
