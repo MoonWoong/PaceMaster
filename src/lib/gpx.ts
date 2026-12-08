@@ -300,6 +300,13 @@ export async function buildRouteMap(
   if (!sctx) return null;
   sctx.imageSmoothingEnabled = true;
   sctx.imageSmoothingQuality = 'high';
+  // 카드 위에서도 지도가 보이도록 대비를 살짝 올려 저장
+  try {
+    (sctx as CanvasRenderingContext2D & { filter: string }).filter =
+      'contrast(1.45) brightness(0.92)';
+  } catch {
+    /* filter 미지원 — 그대로 저장 */
+  }
   sctx.drawImage(canvas, 0, 0, STORE_W, STORE_H);
 
   // worldY(월드 픽셀) → mercator y → 위도

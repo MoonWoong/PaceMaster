@@ -316,29 +316,22 @@ function drawRouteOn(
 
   trace();
   ctx.strokeStyle = P.mapCasing;
-  ctx.lineWidth = 13 * unit;
+  ctx.lineWidth = 9.5 * unit;
   ctx.stroke();
 
   trace();
   ctx.strokeStyle = P.accent;
-  ctx.globalAlpha = 0.15;
-  ctx.lineWidth = 17 * unit;
-  ctx.stroke();
-  ctx.globalAlpha = 1;
-
-  trace();
-  ctx.strokeStyle = P.accent;
-  ctx.lineWidth = 6.5 * unit;
+  ctx.lineWidth = 5.6 * unit;
   ctx.stroke();
 
   // 1km 마커
   route.kmMarks.forEach((m) => {
     const p = map(m);
     ctx.beginPath();
-    ctx.arc(p.x, p.y, 4.6 * unit, 0, Math.PI * 2);
+    ctx.arc(p.x, p.y, 3.6 * unit, 0, Math.PI * 2);
     ctx.fillStyle = P.dark ? P.accent : '#FFFFFF';
     ctx.fill();
-    ctx.lineWidth = 2.2 * unit;
+    ctx.lineWidth = 1.9 * unit;
     ctx.strokeStyle = P.accent;
     ctx.stroke();
   });
@@ -727,19 +720,19 @@ function renderShareCard(
 
   // ── 스크림 (헤더 · 지표 가독성)
   if (!street) {
-    // 종이 카드의 따뜻한 톤으로 지도를 살짝 눌러 준다
-    ctx.fillStyle = hexToRgba(P.bg, 0.2);
+    // 종이 카드의 따뜻한 톤으로 지도를 아주 살짝만 눌러 준다
+    ctx.fillStyle = hexToRgba(P.bg, 0.1);
     ctx.fillRect(0, 0, width, H);
   }
-  const topScrimH = Math.max(headerEnd + Math.round(30 * scale), Math.round(H * 0.4));
+  const topScrimH = headerEnd + Math.round(64 * scale);
   const topG = ctx.createLinearGradient(0, 0, 0, topScrimH);
-  topG.addColorStop(0, hexToRgba(P.bg, street ? 0.9 : 0.93));
-  topG.addColorStop(0.62, hexToRgba(P.bg, street ? 0.5 : 0.55));
+  topG.addColorStop(0, hexToRgba(P.bg, street ? 0.86 : 0.9));
+  topG.addColorStop(0.55, hexToRgba(P.bg, street ? 0.45 : 0.5));
   topG.addColorStop(1, hexToRgba(P.bg, 0));
   ctx.fillStyle = topG;
   ctx.fillRect(0, 0, width, topScrimH);
 
-  const stackScrimTop = Math.max(topScrimH * 0.6, stackTop - Math.round(150 * scale));
+  const stackScrimTop = Math.max(topScrimH, stackTop - Math.round(150 * scale));
   const botG = ctx.createLinearGradient(0, stackScrimTop, 0, H);
   botG.addColorStop(0, hexToRgba(P.bg, 0));
   botG.addColorStop(0.35, hexToRgba(P.bg, street ? 0.72 : 0.8));
@@ -747,11 +740,11 @@ function renderShareCard(
   ctx.fillStyle = botG;
   ctx.fillRect(0, stackScrimTop, width, H - stackScrimTop);
 
-  const leftG = ctx.createLinearGradient(0, 0, width * 0.7, 0);
-  leftG.addColorStop(0, hexToRgba(P.bg, street ? 0.52 : 0.4));
+  const leftG = ctx.createLinearGradient(0, 0, width * 0.62, 0);
+  leftG.addColorStop(0, hexToRgba(P.bg, street ? 0.34 : 0.22));
   leftG.addColorStop(1, hexToRgba(P.bg, 0));
   ctx.fillStyle = leftG;
-  ctx.fillRect(0, 0, width * 0.7, H);
+  ctx.fillRect(0, 0, width * 0.62, H);
 
   if (!street) grain(ctx, width, H, '#3B3226', 0.04);
 
@@ -853,17 +846,13 @@ function renderShareCard(
     ctx.restore();
   }
 
-  // ── 지도 출처
+  // ── 지도 출처 (지표 위, 오른쪽 정렬)
   if (d.route?.mapUrl) {
-    setFont(ctx, 500, Math.round(15 * scale), FONT_KR, 0);
+    setFont(ctx, 500, Math.round(14 * scale), FONT_KR, 0);
     ctx.fillStyle = P.muted;
     ctx.textAlign = 'right';
-    ctx.globalAlpha = 0.8;
-    ctx.fillText(
-      d.route.attribution,
-      width - pad,
-      H - bottomPad - logoH - (hasLogo ? Math.round(16 * scale) : Math.round(26 * scale))
-    );
+    ctx.globalAlpha = 0.75;
+    ctx.fillText(d.route.attribution, pad + infoW, stackTop - Math.round(14 * scale));
     ctx.globalAlpha = 1;
     ctx.textAlign = 'left';
   }
