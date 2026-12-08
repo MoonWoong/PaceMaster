@@ -115,6 +115,8 @@ export interface TrainingSession {
   weather?: TrainingWeather;
   /** 공유 카드 헤더용 그날 기온 °C (선택) */
   temperatureC?: number;
+  /** 훈련 시작 시각 "HH:MM" (KST) — GPX의 첫 <time>에서 자동 추출, 공유 모달에서 수정 가능 */
+  startTime?: string;
   createdAt: string;
 }
 

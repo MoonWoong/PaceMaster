@@ -16,6 +16,8 @@ export interface ParsedGpx {
   elevationGainM: number;
   minElevM: number;
   maxElevM: number;
+  /** 훈련 시작 시각 "HH:MM" (Asia/Seoul) — GPX의 첫 <time> 또는 <metadata><time> */
+  startTime?: string;
 }
 
 export interface RouteMapImage {
@@ -91,6 +93,14 @@ export function parseGpx(xml: string): ParsedGpx {
 
   const nameNode = doc.getElementsByTagName('trk')[0]?.getElementsByTagName('name')[0];
 
+  // 시작 시각: 첫 트랙포인트의 <time>, 없으면 <metadata><time>
+  const trkptTime = nodes[0]?.getElementsByTagName('time')[0]?.textContent?.trim();
+  const metaTime = doc
+    .getElementsByTagName('metadata')[0]
+    ?.getElementsByTagName('time')[0]
+    ?.textContent?.trim();
+  const startTime = kstHhMm(trkptTime || metaTime);
+
   return {
     name: nameNode?.textContent?.trim() || undefined,
     points,
@@ -99,7 +109,27 @@ export function parseGpx(xml: string): ParsedGpx {
     elevationGainM: Math.round(gain),
     minElevM: isFinite(minElev) ? Math.round(minElev) : 0,
     maxElevM: isFinite(maxElev) ? Math.round(maxElev) : 0,
+    startTime,
   };
+}
+
+/** ISO 시각 → Asia/Seoul 기준 "HH:MM" (잘못된 값이면 undefined) */
+export function kstHhMm(iso?: string | null): string | undefined {
+  if (!iso) return undefined;
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return undefined;
+  try {
+    return d
+      .toLocaleTimeString('en-GB', {
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false,
+        timeZone: 'Asia/Seoul',
+      })
+      .slice(0, 5);
+  } catch {
+    return undefined;
+  }
 }
 
 /** 등거리 기준으로 maxPoints 개까지 줄인다 (첫·끝 점은 항상 포함) */

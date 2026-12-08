@@ -18,6 +18,7 @@ import {
   Sun,
   CloudSun,
   Thermometer,
+  Clock,
   Map as MapIcon,
   Upload,
   Loader2,
@@ -82,20 +83,24 @@ interface ShareStat {
   label: string;
   value: string;
   unit: string;
+  /** 숫자가 아닌 텍스트(러닝화 이름 등) — 작은 글씨·본문 폰트로 */
+  text?: boolean;
 }
 
 interface ShareCardData {
   title: string;
+  /** 2026.12.05 토 */
   dateMeta: string;
+  /** 시작 시각 09:15 (Asia/Seoul) */
+  startTime?: string;
   weather: TrainingWeather | null;
   temperatureC: number | null;
-  /** 거리 · 시간 · 페이스 */
-  keyMetrics: ShareStat[];
-  /** 평균심박 · 케이던스 · 러닝화 */
-  subMetrics: ShareStat[];
+  /** 지도 위에 한 줄씩 세로로 쌓는 지표 (거리·시간·페이스·평균심박·케이던스·러닝화) */
+  metrics: ShareStat[];
   route?: ShareRouteData;
+  /** JOYFUL RUN 크루 로고 스탬프 */
+  showLogo: boolean;
 }
-
 interface CardPalette {
   dark: boolean;
   bg: string;
@@ -274,21 +279,31 @@ function grain(
   ctx.restore();
 }
 
-/** 지도 위 코스 — 라벨 없이 선과 점만 (카드처럼 깔끔하게) */
-function drawRoutePath(
+function hexToRgba(hex: string, alpha: number): string {
+  const h = hex.replace('#', '');
+  const v = h.length === 3 ? h.split('').map((c) => c + c).join('') : h;
+  const n = parseInt(v, 16);
+  const r = (n >> 16) & 255;
+  const g = (n >> 8) & 255;
+  const b = n & 255;
+  return `rgba(${r},${g},${b},${alpha})`;
+}
+
+function clampNum(v: number, lo: number, hi: number): number {
+  return Math.min(hi, Math.max(lo, v));
+}
+
+/** 코스 — 라벨 없이 선과 점만 (카드처럼 깔끔하게) */
+function drawRouteOn(
   ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  w: number,
-  h: number,
+  map: (p: { x: number; y: number }) => { x: number; y: number },
   route: ShareRouteData,
-  P: CardPalette
+  P: CardPalette,
+  unit: number
 ): void {
-  const px = (p: { x: number; y: number }) => ({ x: x + p.x * w, y: y + p.y * h });
-  const pts = route.pts.map(px);
+  const pts = route.pts.map(map);
   if (pts.length < 2) return;
 
-  const unit = w / 928;
   const trace = () => {
     ctx.beginPath();
     ctx.moveTo(pts[0].x, pts[0].y);
@@ -301,26 +316,26 @@ function drawRoutePath(
 
   trace();
   ctx.strokeStyle = P.mapCasing;
-  ctx.lineWidth = 12 * unit;
+  ctx.lineWidth = 13 * unit;
   ctx.stroke();
 
   trace();
   ctx.strokeStyle = P.accent;
-  ctx.globalAlpha = 0.14;
-  ctx.lineWidth = 16 * unit;
+  ctx.globalAlpha = 0.15;
+  ctx.lineWidth = 17 * unit;
   ctx.stroke();
   ctx.globalAlpha = 1;
 
   trace();
   ctx.strokeStyle = P.accent;
-  ctx.lineWidth = 6 * unit;
+  ctx.lineWidth = 6.5 * unit;
   ctx.stroke();
 
   // 1km 마커
   route.kmMarks.forEach((m) => {
-    const p = px(m);
+    const p = map(m);
     ctx.beginPath();
-    ctx.arc(p.x, p.y, 4.4 * unit, 0, Math.PI * 2);
+    ctx.arc(p.x, p.y, 4.6 * unit, 0, Math.PI * 2);
     ctx.fillStyle = P.dark ? P.accent : '#FFFFFF';
     ctx.fill();
     ctx.lineWidth = 2.2 * unit;
@@ -329,17 +344,17 @@ function drawRoutePath(
   });
 
   // 출발 / 도착 (원형 핀만)
-  const start = px(route.start);
+  const start = map(route.start);
   ctx.beginPath();
   ctx.arc(start.x, start.y, 9 * unit, 0, Math.PI * 2);
   ctx.fillStyle = P.accent;
   ctx.fill();
-  ctx.lineWidth = 3.5 * unit;
+  ctx.lineWidth = 3.4 * unit;
   ctx.strokeStyle = P.dark ? '#111214' : '#FFFFFF';
   ctx.stroke();
 
   if (!route.looped) {
-    const fin = px(route.finish);
+    const fin = map(route.finish);
     ctx.beginPath();
     ctx.arc(fin.x, fin.y, 9 * unit, 0, Math.PI * 2);
     ctx.fillStyle = P.dark ? P.bg : '#FFFFFF';
@@ -352,137 +367,195 @@ function drawRoutePath(
   ctx.restore();
 }
 
-/** 코스가 없을 때 — 트랙 모티프만 남긴 조용한 패널 */
-function drawCourseFallback(
+/** 지도 타일이 없을 때의 조용한 바탕 — 가민처럼 은은한 등고선 + 격자 */
+function drawContourFallback(
   ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  w: number,
-  h: number,
+  W: number,
+  H: number,
   scale: number,
   P: CardPalette
 ): void {
   ctx.save();
-  rrPath(ctx, x, y, w, h, 26);
-  ctx.clip();
-  ctx.fillStyle = P.dark ? 'rgba(255,255,255,0.025)' : 'rgba(255,255,255,0.55)';
-  ctx.fillRect(x, y, w, h);
+  ctx.fillStyle = P.mapBase;
+  ctx.fillRect(0, 0, W, H);
 
-  const cx = x + w / 2;
-  const cy = y + h / 2;
-  for (let i = 0; i < 4; i++) {
-    const inset = 30 * scale + i * 20 * scale;
-    ctx.strokeStyle = P.track;
-    ctx.lineWidth = 1;
-    rrPath(
-      ctx,
-      x + inset,
-      y + inset * 0.62,
-      w - inset * 2,
-      h - inset * 1.24,
-      Math.min(w, h) * 0.3
-    );
+  // 등고선 (완만하게 일그러진 동심 타원)
+  const cx = W * 0.62;
+  const cy = H * 0.3;
+  const rx = W * 0.66;
+  const ry = H * 0.52;
+  const rings = 18;
+  for (let i = 0; i < rings; i++) {
+    const r = 0.06 + i * 0.055;
+    const phase = i * 0.7;
+    ctx.beginPath();
+    for (let a = 0; a <= Math.PI * 2 + 0.06; a += 0.07) {
+      const wob =
+        1 +
+        0.085 * Math.sin(a * 3 + phase) +
+        0.045 * Math.sin(a * 5 - phase * 1.7) +
+        0.06 * Math.cos(a * 2 + i * 0.3);
+      const x = cx + Math.cos(a) * rx * r * wob;
+      const y = cy + Math.sin(a) * ry * r * wob;
+      if (a === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.strokeStyle = P.dark ? 'rgba(255,255,255,0.075)' : 'rgba(20,20,20,0.075)';
+    ctx.lineWidth = Math.max(1, 1.1 * scale);
     ctx.stroke();
   }
-  ctx.beginPath();
-  ctx.arc(cx, cy, 7 * scale, 0, Math.PI * 2);
-  ctx.fillStyle = P.accent;
-  ctx.fill();
+
+  // 미세 격자
+  ctx.strokeStyle = P.dark ? 'rgba(255,255,255,0.04)' : 'rgba(20,20,20,0.04)';
+  ctx.lineWidth = 1;
+  const step = Math.round(90 * scale);
+  for (let gx = step; gx < W; gx += step) {
+    ctx.beginPath();
+    ctx.moveTo(gx + 0.5, 0);
+    ctx.lineTo(gx + 0.5, H);
+    ctx.stroke();
+  }
+  for (let gy = step; gy < H; gy += step) {
+    ctx.beginPath();
+    ctx.moveTo(0, gy + 0.5);
+    ctx.lineTo(W, gy + 0.5);
+    ctx.stroke();
+  }
   ctx.restore();
 }
 
-/** 메인 지도 패널 */
-function drawMapPanel(
+/** 가장자리를 부드럽게 지운 이미지 — 확대한 지도가 배경과 이음새 없이 이어지게 */
+function drawFeatheredImage(
   ctx: CanvasRenderingContext2D,
+  img: HTMLImageElement,
   x: number,
   y: number,
   w: number,
   h: number,
-  route: ShareRouteData | undefined,
-  scale: number,
-  P: CardPalette,
-  mapImg: HTMLImageElement | null
+  feather: number
 ): void {
-  const radius = 28;
-  ctx.save();
-  rrPath(ctx, x, y, w, h, radius);
-  ctx.clip();
-
-  if (!route) {
-    drawCourseFallback(ctx, x, y, w, h, scale, P);
-    ctx.restore();
-    ctx.save();
-    rrPath(ctx, x + 0.5, y + 0.5, w - 1, h - 1, radius);
-    ctx.strokeStyle = P.hair;
-    ctx.lineWidth = 1;
-    ctx.stroke();
-    ctx.restore();
+  const iw = Math.max(1, Math.round(w));
+  const ih = Math.max(1, Math.round(h));
+  if (iw * ih > 9000000) {
+    ctx.drawImage(img, x, y, w, h);
     return;
   }
 
-  ctx.fillStyle = P.mapBase;
-  ctx.fillRect(x, y, w, h);
+  const off = document.createElement('canvas');
+  off.width = iw;
+  off.height = ih;
+  const octx = off.getContext('2d');
+  if (!octx) return;
+  octx.imageSmoothingEnabled = true;
+  octx.imageSmoothingQuality = 'high';
+  octx.drawImage(img, 0, 0, iw, ih);
 
-  if (route.mapUrl && mapImg && mapImg.naturalWidth > 0) {
-    const s = Math.max(w / mapImg.naturalWidth, h / mapImg.naturalHeight);
-    const dw = mapImg.naturalWidth * s;
-    const dh = mapImg.naturalHeight * s;
-    ctx.globalAlpha = 1;
-    ctx.drawImage(mapImg, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh);
-    ctx.fillStyle = P.mapWash;
-    ctx.fillRect(x, y, w, h);
+  const f = Math.max(1, Math.min(feather, Math.floor(Math.min(iw, ih) * 0.32)));
+  octx.globalCompositeOperation = 'destination-in';
+  const band = (
+    rx: number,
+    ry: number,
+    rw: number,
+    rh: number,
+    gx0: number,
+    gy0: number,
+    gx1: number,
+    gy1: number
+  ) => {
+    const g = octx.createLinearGradient(gx0, gy0, gx1, gy1);
+    g.addColorStop(0, 'rgba(255,255,255,0)');
+    g.addColorStop(1, 'rgba(255,255,255,1)');
+    octx.fillStyle = g;
+    octx.fillRect(rx, ry, rw, rh);
+  };
+  band(0, 0, iw, f, 0, 0, 0, f); // 위
+  band(0, ih - f, iw, f, 0, ih, 0, ih - f); // 아래
+  band(0, 0, f, ih, 0, 0, f, 0); // 왼쪽
+  band(iw - f, 0, f, ih, iw, 0, iw - f, 0); // 오른쪽
+  octx.globalCompositeOperation = 'source-over';
+
+  ctx.drawImage(off, x, y, w, h);
+}
+
+/**
+ * 가민 공유 이미지식 지도 배경 — 카드 전체를 지도로 채우고,
+ * 코스는 정보 스택 위 stage 영역에 맞춰 앉힌다.
+ */
+function drawMapBackground(
+  ctx: CanvasRenderingContext2D,
+  W: number,
+  H: number,
+  stage: { x: number; y: number; w: number; h: number },
+  route: ShareRouteData | undefined,
+  P: CardPalette,
+  mapImg: HTMLImageElement | null,
+  scale: number
+): void {
+  const hasImg = !!mapImg && mapImg.naturalWidth > 0;
+
+  if (!route) {
+    drawContourFallback(ctx, W, H, scale, P);
+    return;
+  }
+
+  const iw = hasImg && mapImg ? mapImg.naturalWidth : 1000;
+  const ih = hasImg && mapImg ? mapImg.naturalHeight : 1000;
+
+  // 코스가 차지하는 이미지 내 영역 (0~1)
+  let minX = 1;
+  let maxX = 0;
+  let minY = 1;
+  let maxY = 0;
+  route.pts.forEach((p) => {
+    minX = Math.min(minX, p.x);
+    maxX = Math.max(maxX, p.x);
+    minY = Math.min(minY, p.y);
+    maxY = Math.max(maxY, p.y);
+  });
+  if (maxX <= minX || maxY <= minY) {
+    minX = 0;
+    maxX = 1;
+    minY = 0;
+    maxY = 1;
+  }
+
+  // 바탕: 카드를 가득 채운 흐린 지도
+  if (hasImg && mapImg) {
+    const cov = Math.max(W / iw, H / ih);
+    const cw = iw * cov;
+    const ch = ih * cov;
+    ctx.save();
+    try {
+      (ctx as CanvasRenderingContext2D & { filter: string }).filter = `blur(${Math.round(
+        28 * scale
+      )}px)`;
+    } catch {
+      /* filter 미지원 — 그대로 그린다 */
+    }
+    ctx.globalAlpha = 0.95;
+    ctx.drawImage(mapImg, (W - cw) / 2, (H - ch) / 2, cw, ch);
+    ctx.restore();
   } else {
-    // 벡터 폴백: 은은한 격자 + 등고선 느낌
-    ctx.strokeStyle = P.dark ? 'rgba(255,255,255,0.06)' : 'rgba(20,20,20,0.06)';
-    ctx.lineWidth = 1;
-    const step = 56;
-    for (let gx = x + step; gx < x + w; gx += step) {
-      ctx.beginPath();
-      ctx.moveTo(gx + 0.5, y);
-      ctx.lineTo(gx + 0.5, y + h);
-      ctx.stroke();
-    }
-    for (let gy = y + step; gy < y + h; gy += step) {
-      ctx.beginPath();
-      ctx.moveTo(x, gy + 0.5);
-      ctx.lineTo(x + w, gy + 0.5);
-      ctx.stroke();
-    }
-    for (let i = 0; i < 3; i++) {
-      ctx.beginPath();
-      ctx.strokeStyle = P.dark ? 'rgba(255,255,255,0.045)' : 'rgba(20,20,20,0.05)';
-      for (let sx = x - 40; sx <= x + w + 40; sx += 8) {
-        const t = (sx - x) / w;
-        const py =
-          y + h * (0.3 + i * 0.2) + Math.sin(t * Math.PI * 2 + i * 1.7) * h * 0.055;
-        if (sx === x - 40) ctx.moveTo(sx, py);
-        else ctx.lineTo(sx, py);
-      }
-      ctx.stroke();
-    }
+    drawContourFallback(ctx, W, H, scale, P);
   }
 
-  drawRoutePath(ctx, x, y, w, h, route, P);
+  // 코스를 stage 에 맞춘다
+  const routeW = Math.max(1, (maxX - minX) * iw);
+  const routeH = Math.max(1, (maxY - minY) * ih);
+  const s = Math.min((stage.w * 0.96) / routeW, (stage.h * 0.96) / routeH);
+  const ox = stage.x + stage.w / 2 - ((minX + maxX) / 2) * iw * s;
+  const oy = stage.y + stage.h / 2 - ((minY + maxY) / 2) * ih * s;
 
-  // 지도 출처 (OpenStreetMap 조건)
-  if (route.mapUrl) {
-    setFont(ctx, 500, Math.round(16 * scale), FONT_KR, 0);
-    ctx.fillStyle = P.muted;
-    ctx.globalAlpha = P.dark ? 0.72 : 0.85;
-    ctx.textAlign = 'right';
-    ctx.textBaseline = 'alphabetic';
-    ctx.fillText(route.attribution, x + w - 18, y + h - 16);
-    ctx.globalAlpha = 1;
-    ctx.textAlign = 'left';
+  if (hasImg && mapImg) {
+    drawFeatheredImage(ctx, mapImg, ox, oy, iw * s, ih * s, Math.round(70 * scale));
   }
 
-  ctx.restore();
-  ctx.save();
-  rrPath(ctx, x + 0.5, y + 0.5, w - 1, h - 1, radius);
-  ctx.strokeStyle = P.hair;
-  ctx.lineWidth = 1;
-  ctx.stroke();
-  ctx.restore();
+  const mapPt = (p: { x: number; y: number }) => ({
+    x: ox + p.x * iw * s,
+    y: oy + p.y * ih * s,
+  });
+  const unit = clampNum((iw * s) / 1100, hasImg ? 0.78 : 0.95, 1.9);
+  drawRouteOn(ctx, mapPt, route, P, unit);
 }
 
 /** 날씨 아이콘 — 선 없이 단순한 도형 (맑음/구름조금/흐림/비/눈) */
@@ -559,7 +632,7 @@ function drawWeatherIcon(
   ctx.restore();
 }
 
-/** 공유 카드 렌더러 (모바일 세로 중심) */
+/** 공유 카드 렌더러 — 가민 공유 이미지 스타일 (지도 풀배경 + 한쪽 세로 정렬 지표) */
 function renderShareCard(
   canvas: HTMLCanvasElement,
   ctx: CanvasRenderingContext2D,
@@ -568,364 +641,233 @@ function renderShareCard(
   d: ShareCardData,
   format: ShareFormat,
   theme: 'editorial' | 'street',
-  mapImg: HTMLImageElement | null
+  mapImg: HTMLImageElement | null,
+  logoImg: HTMLImageElement | null
 ): void {
   const street = theme === 'street';
   const P = street ? ST_PALETTE : ED_PALETTE;
   const compact = format === 'square';
-  const scale = compact ? 0.8 : format === 'portrait' ? 1 : 1.04;
-  const pad = Math.round(76 * scale);
+  const scale = compact ? 0.8 : format === 'portrait' ? 1 : 1.03;
+  const pad = Math.round(74 * scale);
+  const bottomPad = Math.round(64 * scale);
   const avail = width - pad * 2;
+  const infoW = Math.round(width * 0.68);
 
-  ctx.textBaseline = 'top';
-  ctx.textAlign = 'left';
-
-  // ── 타입
-  const brandSize = Math.round(58 * scale);
-  const metaSize = Math.round(31 * scale);
-  const tempSize = Math.round(42 * scale);
-  const iconSize = Math.round(46 * scale);
-  const titleSize = Math.round(98 * scale);
-  const keyLabelSize = Math.round(32 * scale);
-  const keyUnitSize = Math.round(30 * scale);
-  const subLabelSize = Math.round(29 * scale);
-  const subValueSize = Math.round(64 * scale);
-  const subUnitSize = Math.round(29 * scale);
+  // ── 타입 크기
+  const brandSize = Math.round(56 * scale);
+  const metaSize = Math.round(29 * scale);
+  const tempSize = Math.round(40 * scale);
+  const iconSize = Math.round(44 * scale);
+  const titleSize = Math.round(96 * scale);
+  let rowValue = Math.round(68 * scale);
+  let rowLabel = Math.round(23 * scale);
+  let rowGap = Math.round(20 * scale);
 
   // ── 제목
-  const titleFit = fitFont(ctx, d.title, avail, titleSize, 800, FONT_KR, -2 * scale, 44);
+  const titleFit = fitFont(ctx, d.title, avail, titleSize, 800, FONT_KR, -2 * scale, 40);
   setFont(ctx, 800, titleFit, FONT_KR, -2 * scale);
   const titleLines =
     ctx.measureText(d.title).width > avail ? wrapLines(ctx, d.title, avail, 2) : [d.title];
-  const titleLineH = Math.round(titleFit * 1.14);
-  const titleH = Math.max(titleLineH, titleLines.length * titleLineH);
+  const titleLineH = Math.round(titleFit * 1.12);
+  const titleH = titleLines.length * titleLineH;
 
-  // ── 핵심 3지표 (거리·시간·페이스)
-  const cols = Math.max(1, d.keyMetrics.length);
-  const keyWeights = cols === 3 ? [1, 1.18, 1] : d.keyMetrics.map(() => 1);
-  const keyWeightSum = keyWeights.reduce((a, b) => a + b, 0);
-  const keyColWs = keyWeights.map((w) => (avail * w) / keyWeightSum);
-  const keyColXs: number[] = [];
-  let keyAcc = pad;
-  keyColWs.forEach((w) => {
-    keyColXs.push(keyAcc);
-    keyAcc += w;
-  });
-  const keyTargets = [
-    Math.round(138 * scale),
-    Math.round(104 * scale),
-    Math.round(126 * scale),
-  ];
-  const keySizes = d.keyMetrics.map((m, i) => {
-    const target = keyTargets[Math.min(i, keyTargets.length - 1)];
-    const unitRoom = m.unit ? Math.round(keyUnitSize * 2.2) : 0;
-    return fitFont(
-      ctx,
-      m.value,
-      keyColWs[i] - Math.round(48 * scale) - unitRoom,
-      target,
-      800,
-      FONT_NUM,
-      -1 * scale,
-      Math.round(52 * scale)
-    );
-  });
-  const keyMax = Math.max(...keySizes, Math.round(60 * scale));
-  const keyLabelH = Math.round(keyLabelSize * 1.5);
-  const keyBlockH = keyLabelH + Math.round(keyMax * 0.9);
+  const brandTop = Math.round(pad * 0.92);
+  const brandCenter = brandTop + Math.round(brandSize * 0.54);
+  const titleTop = brandTop + brandSize + Math.round(26 * scale);
+  const metaTop = titleTop + titleH + Math.round(10 * scale);
+  const headerEnd = metaTop + Math.round(metaSize * 1.6);
 
-  // ── 보조 3지표 (평균심박·케이던스·러닝화)
-  const subCols = Math.max(1, d.subMetrics.length);
-  const subWeights = subCols === 3 ? [0.82, 0.82, 1.36] : d.subMetrics.map(() => 1);
-  const subWeightSum = subWeights.reduce((a, b) => a + b, 0);
-  const subColWs = subWeights.map((w) => (avail * w) / subWeightSum);
-  const subColXs: number[] = [];
-  let subAcc = pad;
-  subColWs.forEach((w) => {
-    subColXs.push(subAcc);
-    subAcc += w;
-  });
-  const subSizes = d.subMetrics.map((m, i) =>
-    fitFont(
-      ctx,
-      m.value,
-      subColWs[i] - Math.round(18 * scale) - (m.unit ? Math.round(subUnitSize * 1.7) : 0),
-      i === 2 ? Math.round(subValueSize * 0.82) : subValueSize,
-      700,
-      FONT_NUM,
-      -0.5,
-      Math.round(28 * scale)
-    )
-  );
-  // 한 줄에 다 들어가지 않는 값(러닝화 이름 등)은 두 줄로
-  const subLines: string[][] = d.subMetrics.map((m, i) => {
-    const maxW = subColWs[i] - Math.round(18 * scale);
-    setFont(ctx, 700, subSizes[i], FONT_NUM, -0.5);
-    const parts = m.value.split(' ').filter(Boolean);
-    if (ctx.measureText(m.value).width <= maxW || parts.length < 2) return [m.value];
-    // 단어 경계에서 한 번 끊는다
-    let best = 1;
-    let bestDiff = Infinity;
-    for (let cut = 1; cut < parts.length; cut++) {
-      const l1 = parts.slice(0, cut).join(' ');
-      const l2 = parts.slice(cut).join(' ');
-      const diff = Math.abs(
-        ctx.measureText(l1).width - ctx.measureText(l2).width
-      );
-      const fits = ctx.measureText(l1).width <= maxW && ctx.measureText(l2).width <= maxW;
-      if (fits && diff < bestDiff) {
-        bestDiff = diff;
-        best = cut;
-      }
-    }
-    return [parts.slice(0, best).join(' '), parts.slice(best).join(' ')];
-  });
-  const subTwoLine = subLines.some((l) => l.length > 1);
-  const subMax = Math.max(...subSizes, Math.round(36 * scale));
-  const subRuleGap = Math.round(34 * scale);
-  const subLabelH = Math.round(subLabelSize * 1.5);
-  const subLineH = subSizes.length ? Math.round(Math.min(...subSizes) * 1.06) : 0;
-  const subBlockH =
-    subRuleGap + subLabelH + Math.round(subMax * 0.9) + (subTwoLine ? subLineH : 0);
+  // ── 지표 스택 (한 줄에 하나씩 세로 정렬)
+  const rowHeights = () =>
+    d.metrics.map((m) => {
+      const vs = m.text ? Math.round(rowValue * 0.6) : rowValue;
+      return { vs, h: Math.round(vs * 0.84) + Math.round(rowLabel * 1.5) + rowGap };
+    });
+  const stackHeight = () => rowHeights().reduce((a, b) => a + b.h, 0);
 
-  // ── 지도 높이 (지도가 카드를 압도하지 않게)
-  const mapTarget = Math.round(avail * (compact ? 0.38 : 0.58));
-  const mapCap =
-    format === 'portrait'
-      ? Math.round(560 * scale)
-      : format === 'story'
-      ? Math.round(620 * scale)
-      : Math.round(410 * scale);
-  let panelH = d.route ? Math.min(mapTarget, mapCap) : Math.round(300 * scale);
-
-  const headerH = Math.round(brandSize * 1.12);
-  const baseGaps = [22, 26, 40, 42, 34, 30].map((g) => Math.round(g * scale));
-
-  const compute = (panelHeight: number, gaps: number[]) => {
-    let y = Math.round(pad * 0.94);
-    const headerTop = y;
-    y += headerH;
-    const rule1Y = y + gaps[0];
-    y = rule1Y + 1 + gaps[1];
-    const titleTop = y;
-    y += titleH;
-    y += gaps[2];
-    const keyTop = y;
-    y += keyBlockH;
-    y += gaps[3];
-    const panelTop = y;
-    y += panelHeight;
-    y += gaps[4];
-    const subTop = y;
-    y += subBlockH;
-    y += gaps[5];
-    const height = y + Math.round(pad * 0.94);
-    return {
-      headerTop,
-      rule1Y,
-      titleTop,
-      keyTop,
-      panelTop,
-      subTop,
-      panelH: panelHeight,
-      height,
-    };
-  };
-
-  let gaps = [...baseGaps];
-  let L = compute(panelH, gaps);
-
-  if (L.height > baseH) {
-    const minPanel = Math.round(240 * scale);
-    const shrink = Math.min(L.height - baseH, Math.max(0, panelH - minPanel));
-    panelH -= shrink;
-    L = compute(panelH, gaps);
-    if (L.height > baseH) {
-      const excess = L.height - baseH;
-      const total = gaps.reduce((a, b) => a + b, 0) || 1;
-      gaps = gaps.map((g) => Math.max(Math.round(8 * scale), g - Math.round((excess * g) / total)));
-      L = compute(panelH, gaps);
-    }
-  } else if (L.height < baseH) {
-    const slack = baseH - L.height;
-    const per = Math.min(Math.floor(slack / gaps.length), Math.round(68 * scale));
-    gaps = gaps.map((g) => g + per);
-    L = compute(panelH, gaps);
-    if (L.height < baseH) {
-      const rest = baseH - L.height;
-      const extra = Math.floor(rest / gaps.length);
-      gaps = gaps.map((g) => g + extra);
-      L = compute(panelH, gaps);
-    }
+  const minStage = Math.round(250 * scale);
+  for (let i = 0; i < 16; i++) {
+    if (headerEnd + minStage + stackHeight() + bottomPad <= baseH) break;
+    rowValue = Math.round(rowValue * 0.94);
+    rowLabel = Math.max(Math.round(16 * scale), Math.round(rowLabel * 0.97));
+    rowGap = Math.max(Math.round(7 * scale), Math.round(rowGap * 0.9));
   }
 
-  const height = Math.max(baseH, L.height);
+  const rows = rowHeights();
+  const stackH = stackHeight();
+  const H = Math.max(baseH, headerEnd + minStage + stackH + bottomPad);
   canvas.width = width;
-  canvas.height = height;
+  canvas.height = H;
 
-  // ── 배경
-  ctx.fillStyle = P.bg;
-  ctx.fillRect(0, 0, width, height);
-  if (!street) {
-    const wash = ctx.createLinearGradient(0, 0, width * 0.6, height);
-    wash.addColorStop(0, 'rgba(255,255,255,0.62)');
-    wash.addColorStop(1, 'rgba(233,227,215,0.4)');
-    ctx.fillStyle = wash;
-    ctx.fillRect(0, 0, width, height);
-    grain(ctx, width, height, '#3B3226', 0.045);
-    ctx.fillStyle = P.accent;
-    ctx.fillRect(0, 0, width, 7);
-  } else {
-    ctx.save();
-    ctx.strokeStyle = 'rgba(255,255,255,0.028)';
-    ctx.lineWidth = 1;
-    for (let gx = pad; gx <= width - pad; gx += 60) {
-      ctx.beginPath();
-      ctx.moveTo(gx + 0.5, 0);
-      ctx.lineTo(gx + 0.5, height);
-      ctx.stroke();
-    }
-    ctx.restore();
-    grain(ctx, width, height, '#FFFFFF', 0.03);
-  }
+  const stackTop = H - bottomPad - stackH;
+  const stageTop = headerEnd + Math.round(16 * scale);
+  const stageBottom = stackTop - Math.round(24 * scale);
 
-  // ── 헤더 : RuNN.M · 날짜 · 날씨 · 기온
-  const headerCenter = L.headerTop + Math.round(headerH * 0.56);
+  // ── 배경 (지도)
   ctx.textBaseline = 'alphabetic';
-  let rightX = width - pad;
+  ctx.textAlign = 'left';
+  ctx.fillStyle = P.bg;
+  ctx.fillRect(0, 0, width, H);
 
+  drawMapBackground(
+    ctx,
+    width,
+    H,
+    {
+      x: Math.round(pad * 0.4),
+      y: stageTop,
+      w: width - Math.round(pad * 0.8),
+      h: Math.max(Math.round(150 * scale), stageBottom - stageTop),
+    },
+    d.route,
+    P,
+    mapImg,
+    scale
+  );
+
+  // ── 스크림 (헤더 · 지표 가독성)
+  if (!street) {
+    // 종이 카드의 따뜻한 톤으로 지도를 살짝 눌러 준다
+    ctx.fillStyle = hexToRgba(P.bg, 0.2);
+    ctx.fillRect(0, 0, width, H);
+  }
+  const topScrimH = Math.max(headerEnd + Math.round(30 * scale), Math.round(H * 0.4));
+  const topG = ctx.createLinearGradient(0, 0, 0, topScrimH);
+  topG.addColorStop(0, hexToRgba(P.bg, street ? 0.9 : 0.93));
+  topG.addColorStop(0.62, hexToRgba(P.bg, street ? 0.5 : 0.55));
+  topG.addColorStop(1, hexToRgba(P.bg, 0));
+  ctx.fillStyle = topG;
+  ctx.fillRect(0, 0, width, topScrimH);
+
+  const stackScrimTop = Math.max(topScrimH * 0.6, stackTop - Math.round(150 * scale));
+  const botG = ctx.createLinearGradient(0, stackScrimTop, 0, H);
+  botG.addColorStop(0, hexToRgba(P.bg, 0));
+  botG.addColorStop(0.35, hexToRgba(P.bg, street ? 0.72 : 0.8));
+  botG.addColorStop(1, hexToRgba(P.bg, street ? 0.92 : 0.95));
+  ctx.fillStyle = botG;
+  ctx.fillRect(0, stackScrimTop, width, H - stackScrimTop);
+
+  const leftG = ctx.createLinearGradient(0, 0, width * 0.7, 0);
+  leftG.addColorStop(0, hexToRgba(P.bg, street ? 0.52 : 0.4));
+  leftG.addColorStop(1, hexToRgba(P.bg, 0));
+  ctx.fillStyle = leftG;
+  ctx.fillRect(0, 0, width * 0.7, H);
+
+  if (!street) grain(ctx, width, H, '#3B3226', 0.04);
+
+  // ── 헤더 : RuNN.M · 날씨 · 기온
+  setFont(ctx, 800, brandSize, FONT_DISPLAY, -1.4 * scale);
+  let wx = pad;
+  ([['RuNN', P.ink], ['.', P.accent], ['M', P.ink]] as [string, string][]).forEach(([t, c]) => {
+    ctx.fillStyle = c;
+    ctx.fillText(t, wx, brandCenter);
+    wx += ctx.measureText(t).width;
+  });
+
+  let rx = width - pad;
   if (d.temperatureC !== null) {
     const tempText = `${Math.round(d.temperatureC)}°C`;
-    setFont(ctx, 700, tempSize, FONT_DISPLAY, -0.6 * scale);
+    setFont(ctx, 700, tempSize, FONT_DISPLAY, -0.4 * scale);
     ctx.fillStyle = P.ink;
     ctx.textAlign = 'right';
-    ctx.fillText(tempText, rightX, headerCenter);
-    rightX -= ctx.measureText(tempText).width + Math.round(14 * scale);
+    ctx.fillText(tempText, rx, brandCenter);
+    rx -= ctx.measureText(tempText).width + Math.round(14 * scale);
   }
   if (d.weather) {
-    drawWeatherIcon(ctx, rightX - iconSize * 0.5, headerCenter - Math.round(metaSize * 0.28), iconSize, d.weather, P);
-    rightX -= iconSize + Math.round(16 * scale);
+    drawWeatherIcon(
+      ctx,
+      rx - iconSize * 0.5,
+      brandCenter - Math.round(metaSize * 0.32),
+      iconSize,
+      d.weather,
+      P
+    );
   }
-  if (d.dateMeta) {
-    setFont(ctx, 600, metaSize, FONT_DISPLAY, 0.4 * scale);
-    ctx.fillStyle = P.inkSoft;
-    ctx.textAlign = 'right';
-    ctx.fillText(d.dateMeta, rightX, headerCenter);
-    ctx.textAlign = 'left';
-  }
-
-  // 워드마크
-  setFont(ctx, 800, brandSize, FONT_DISPLAY, -1.4 * scale);
-  const wm1 = 'RuNN';
-  const wm2 = '.';
-  const wm3 = 'M';
-  ctx.fillStyle = P.ink;
-  ctx.fillText(wm1, pad, headerCenter);
-  const w1 = ctx.measureText(wm1).width;
-  ctx.fillStyle = P.accent;
-  ctx.fillText(wm2, pad + w1, headerCenter);
-  const w2 = ctx.measureText(wm2).width;
-  ctx.fillStyle = P.ink;
-  ctx.fillText(wm3, pad + w1 + w2, headerCenter);
-
-  // 헤어라인
-  hairline(ctx, pad, L.rule1Y, width - pad, P.hair, 1);
-  ctx.fillStyle = P.accent;
-  ctx.fillRect(pad, L.rule1Y - 1, Math.round(64 * scale), Math.round(4 * scale));
+  ctx.textAlign = 'left';
 
   // ── 제목
   setFont(ctx, 800, titleFit, FONT_KR, -2 * scale);
   ctx.fillStyle = P.ink;
-  ctx.textBaseline = 'alphabetic';
-  const titleBase = L.titleTop + Math.round(titleLineH * 0.78);
-  titleLines.forEach((ln, i) =>
-    ctx.fillText(ln, pad, titleBase + i * titleLineH)
-  );
+  const titleBase = titleTop + Math.round(titleLineH * 0.8);
+  titleLines.forEach((ln, i) => ctx.fillText(ln, pad, titleBase + i * titleLineH));
 
-  // ── 거리 · 시간 · 페이스
-  const keyBase = L.keyTop + keyLabelH + Math.round(keyMax * 0.79);
-  const keyDivH = Math.round(keyBlockH * 0.94);
-  d.keyMetrics.forEach((m, i) => {
-    const cx = keyColXs[i] + keyColWs[i] / 2;
-    setFont(ctx, 600, keyLabelSize, FONT_KR, 0.3 * scale);
-    ctx.fillStyle = P.muted;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'top';
-    ctx.fillText(m.label, cx, L.keyTop);
+  // ── 날짜 · 시작 시각
+  const meta = d.startTime ? `${d.dateMeta} · ${d.startTime}` : d.dateMeta;
+  setFont(ctx, 600, metaSize, FONT_DISPLAY, 0.6 * scale);
+  ctx.fillStyle = P.inkSoft;
+  ctx.fillText(meta, pad, metaTop + Math.round(metaSize * 0.95));
 
-    setFont(ctx, 800, keySizes[i], FONT_NUM, -1 * scale);
-    const vw = ctx.measureText(m.value).width;
-    setFont(ctx, 600, keyUnitSize, FONT_KR, 0);
-    const uw = m.unit ? ctx.measureText(m.unit).width : 0;
-    const gap = m.unit ? Math.round(9 * scale) : 0;
-    const startX = cx - (vw + gap + uw) / 2;
+  // ── 지표 스택 (지도 위, 한 줄에 하나씩)
+  let y = stackTop;
+  d.metrics.forEach((m, i) => {
+    const row = rows[i];
 
-    setFont(ctx, 800, keySizes[i], FONT_NUM, -1 * scale);
-    ctx.fillStyle = P.ink;
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'alphabetic';
-    ctx.fillText(m.value, startX, keyBase);
-    if (m.unit) {
-      setFont(ctx, 600, keyUnitSize, FONT_KR, 0);
-      ctx.fillStyle = P.muted;
-      ctx.fillText(m.unit, startX + vw + gap, keyBase);
-    }
+    // 구분선
+    ctx.save();
+    ctx.strokeStyle = street ? 'rgba(255,255,255,0.22)' : hexToRgba(P.ink, 0.16);
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(pad, y + 0.5);
+    ctx.lineTo(pad + infoW, y + 0.5);
+    ctx.stroke();
+    ctx.restore();
 
-    if (i < d.keyMetrics.length - 1) {
-      ctx.save();
-      ctx.strokeStyle = P.hair;
-      ctx.lineWidth = 1;
-      const dx = keyColXs[i + 1] + 0.5;
-      ctx.beginPath();
-      ctx.moveTo(dx, L.keyTop + Math.round(keyLabelH * 0.15));
-      ctx.lineTo(dx, L.keyTop + keyDivH);
-      ctx.stroke();
-      ctx.restore();
-    }
-  });
-  ctx.textAlign = 'left';
-  ctx.textBaseline = 'top';
+    const valueTop = y + Math.round(rowGap * 0.5);
+    const valueBase = valueTop + Math.round(row.vs * 0.78);
 
-  // ── 지도
-  drawMapPanel(ctx, pad, L.panelTop, avail, L.panelH, d.route, scale, P, mapImg);
-
-  // ── 평균심박 · 케이던스 · 러닝화
-  hairline(ctx, pad, L.subTop, width - pad, P.hair, 1);
-  const subLabelTop = L.subTop + subRuleGap;
-  const subBase = subLabelTop + subLabelH + Math.round(subMax * 0.79);
-  d.subMetrics.forEach((m, i) => {
-    const cx = subColXs[i] + subColWs[i] / 2;
-    setFont(ctx, 600, subLabelSize, FONT_KR, 0.3 * scale);
-    ctx.fillStyle = P.muted;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'top';
-    ctx.fillText(m.label, cx, subLabelTop);
-
-    const lines = subLines[i];
-    setFont(ctx, 700, subSizes[i], FONT_NUM, -0.5);
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'alphabetic';
-    ctx.fillStyle = P.ink;
-    if (lines.length > 1) {
-      lines.forEach((ln, li) => ctx.fillText(ln, cx, subBase + li * subLineH));
-    } else {
-      const vw = ctx.measureText(m.value).width;
-      setFont(ctx, 600, subUnitSize, FONT_KR, 0);
-      const uw = m.unit ? ctx.measureText(m.unit).width : 0;
-      const gap = m.unit ? Math.round(7 * scale) : 0;
-      const startX = cx - (vw + gap + uw) / 2;
-
-      setFont(ctx, 700, subSizes[i], FONT_NUM, -0.5);
-      ctx.textAlign = 'left';
+    if (m.text) {
+      setFont(ctx, 700, row.vs, FONT_KR, -0.4 * scale);
       ctx.fillStyle = P.ink;
-      ctx.fillText(m.value, startX, subBase);
+      const label = fitFont(ctx, m.value, infoW, row.vs, 700, FONT_KR, -0.4 * scale, 20);
+      setFont(ctx, 700, label, FONT_KR, -0.4 * scale);
+      ctx.fillText(m.value, pad, valueBase);
+    } else {
+      setFont(ctx, 800, row.vs, FONT_NUM, -0.6 * scale);
+      ctx.fillStyle = P.ink;
+      ctx.fillText(m.value, pad, valueBase);
       if (m.unit) {
-        setFont(ctx, 600, subUnitSize, FONT_KR, 0);
+        const vw = ctx.measureText(m.value).width;
+        setFont(ctx, 600, Math.round(row.vs * 0.44), FONT_KR, 0);
         ctx.fillStyle = P.muted;
-        ctx.fillText(m.unit, startX + vw + gap, subBase);
+        ctx.fillText(m.unit, pad + vw + Math.round(9 * scale), valueBase);
       }
     }
+
+    // 라벨
+    setFont(ctx, 600, rowLabel, FONT_KR, 0.8 * scale);
+    ctx.fillStyle = P.muted;
+    ctx.fillText(m.label, pad, valueBase + Math.round(rowLabel * 1.35));
+
+    y += row.h;
   });
+
+  // ── JOYFUL RUN 크루 로고 (지도 위 우측 하단 스탬프)
+  const hasLogo = d.showLogo && !!logoImg && logoImg.naturalWidth > 0;
+  let logoH = 0;
+  if (hasLogo && logoImg) {
+    const logoW = Math.round(196 * scale);
+    logoH = Math.round((logoImg.naturalHeight / logoImg.naturalWidth) * logoW);
+    ctx.save();
+    ctx.globalAlpha = street ? 0.9 : 0.92;
+    ctx.drawImage(logoImg, width - pad - logoW, H - bottomPad - logoH, logoW, logoH);
+    ctx.restore();
+  }
+
+  // ── 지도 출처
+  if (d.route?.mapUrl) {
+    setFont(ctx, 500, Math.round(15 * scale), FONT_KR, 0);
+    ctx.fillStyle = P.muted;
+    ctx.textAlign = 'right';
+    ctx.globalAlpha = 0.8;
+    ctx.fillText(
+      d.route.attribution,
+      width - pad,
+      H - bottomPad - logoH - (hasLogo ? Math.round(16 * scale) : Math.round(26 * scale))
+    );
+    ctx.globalAlpha = 1;
+    ctx.textAlign = 'left';
+  }
+
   ctx.textAlign = 'left';
   ctx.textBaseline = 'top';
 }
@@ -964,6 +906,43 @@ export const TrainingShareModal: React.FC<TrainingShareModalProps> = ({
     typeof session.temperatureC === 'number' ? String(session.temperatureC) : ''
   );
   const [weatherMsg, setWeatherMsg] = useState('');
+
+  // 시작 시각 (공유 카드 헤더) — GPX/가민 기록에서 자동으로 들어오고, 직접 고칠 수 있다
+  const [startTime, setStartTime] = useState<string>(session.startTime ?? '');
+  const [timeMsg, setTimeMsg] = useState('');
+
+  const saveStartTime = async (next: string) => {
+    const value = next.trim();
+    setStartTime(value);
+    if (onUpdateSession) {
+      try {
+        await onUpdateSession({ startTime: value === '' ? undefined : value });
+        setTimeMsg('세션에 저장했습니다.');
+      } catch {
+        setTimeMsg('이 화면에는 반영했지만 저장은 실패했습니다.');
+      }
+      setTimeout(() => setTimeMsg(''), 2400);
+    }
+  };
+
+  // JOYFUL RUN 크루 로고 (기본 ON) — public/joyful-run-logo.png (배경 투명)
+  const [showLogo, setShowLogo] = useState(true);
+  const [logoImg, setLogoImg] = useState<HTMLImageElement | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    const img = new Image();
+    img.onload = () => {
+      if (alive) setLogoImg(img);
+    };
+    img.onerror = () => {
+      if (alive) setLogoImg(null);
+    };
+    img.src = '/joyful-run-logo.png';
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   const saveWeather = async (
     nextWeather: TrainingWeather | null,
@@ -1067,10 +1046,15 @@ export const TrainingShareModal: React.FC<TrainingShareModalProps> = ({
       const flatRoute = simplified.points.flat();
       const next = { route: flatRoute, elevation: simplified.elevation, meta };
       setRouteData(next);
-      if (onUpdateSession) await onUpdateSession(next);
+      // GPX에 찍힌 실제 시작 시각(Asia/Seoul)도 함께 저장
+      const gpxStart = parsed.startTime;
+      if (gpxStart) setStartTime(gpxStart);
+      if (onUpdateSession) {
+        await onUpdateSession(gpxStart ? { ...next, startTime: gpxStart } : next);
+      }
       setRouteMsg(
         map
-          ? '코스와 지도를 저장했습니다.'
+          ? `코스와 지도를 저장했습니다.${gpxStart ? ` 시작 시각 ${gpxStart}도 함께 저장.` : ''}`
           : '코스를 저장했습니다. (지도 타일을 받지 못해 벡터 코스로 표시)'
       );
     } catch (err) {
@@ -1219,24 +1203,23 @@ export const TrainingShareModal: React.FC<TrainingShareModalProps> = ({
       };
     }
 
-    // ── 거리 · 시간 · 페이스 (카드의 핵심 3지표)
-    const keyMetrics: ShareStat[] = [
+    // ── 거리 · 시간 · 페이스 (카드 상단 3지표)
+    const metrics: ShareStat[] = [
       { label: '거리', value: session.totalDistanceKm.toFixed(2), unit: 'km' },
       { label: '시간', value: session.totalTime, unit: '' },
       {
         label: '페이스',
-        value: session.avgPace.replace(/\s*\/\s*km$/i, ''), 
+        value: session.avgPace.replace(/\s*\/\s*km$/i, ''),
         unit: '/km',
       },
     ];
 
-    // ── 평균심박 · 케이던스 · 러닝화 (보조 3지표)
-    const subMetrics: ShareStat[] = [];
+    // ── 이어서 평균심박 · 케이던스 · 러닝화 (한 줄씩 아래로)
     if (selectedMetrics.hr) {
-      subMetrics.push({ label: '평균심박', value: `${session.avgHr}`, unit: 'bpm' });
+      metrics.push({ label: '평균심박', value: `${session.avgHr}`, unit: 'bpm' });
     }
     if (selectedMetrics.cadence) {
-      subMetrics.push({ label: '케이던스', value: `${cadenceSpm}`, unit: 'spm' });
+      metrics.push({ label: '케이던스', value: `${cadenceSpm}`, unit: 'spm' });
     }
     if (selectedMetrics.shoe && session.shoeName) {
       // 카드에는 모델명만 (브랜드 앞말·대회 꼬리표는 뺀다)
@@ -1244,7 +1227,7 @@ export const TrainingShareModal: React.FC<TrainingShareModalProps> = ({
       const shoeTokens = shoeRaw.split(/\s+/).filter(Boolean);
       const shoeShort =
         shoeTokens.length > 3 ? shoeTokens.slice(shoeTokens.length - 3).join(' ') : shoeRaw;
-      subMetrics.push({ label: '러닝화', value: shoeShort, unit: '' });
+      metrics.push({ label: '러닝화', value: shoeShort, unit: '', text: true });
     }
 
     const temperatureC =
@@ -1255,11 +1238,12 @@ export const TrainingShareModal: React.FC<TrainingShareModalProps> = ({
     return {
       title: cleanTitle,
       dateMeta: `${dateDot} ${weekday}`.trim(),
+      startTime: startTime.trim() || undefined,
       weather,
       temperatureC,
-      keyMetrics,
-      subMetrics,
+      metrics,
       route,
+      showLogo,
     };
   };
 
@@ -1274,7 +1258,7 @@ export const TrainingShareModal: React.FC<TrainingShareModalProps> = ({
     const baseHeight = format === 'square' ? 1080 : format === 'portrait' ? 1560 : 1920;
     const data = buildCardData();
 
-    renderShareCard(canvas, ctx, width, baseHeight, data, format, theme, mapImg);
+    renderShareCard(canvas, ctx, width, baseHeight, data, format, theme, mapImg, logoImg);
 
     setPreviewDataUrl(canvas.toDataURL('image/png'));
   };
@@ -1304,7 +1288,7 @@ export const TrainingShareModal: React.FC<TrainingShareModalProps> = ({
   // Render on mount and state changes
   useEffect(() => {
     renderCard();
-  }, [theme, format, session, selectedMetrics, cleanTitle, routeData, mapImg, weather, temperature]);
+  }, [theme, format, session, selectedMetrics, cleanTitle, routeData, mapImg, weather, temperature, startTime, showLogo, logoImg]);
 
   // Handle Download PNG
   const handleDownload = () => {
@@ -1389,7 +1373,7 @@ export const TrainingShareModal: React.FC<TrainingShareModalProps> = ({
     const parts = [
       `🏃‍♂️ [PaceMaster : Go FASTER]`,
       `🏷️ 훈련: ${cleanTitle}`,
-      `📅 날짜: ${session.date}`,
+      `📅 날짜: ${session.date}${(startTime || session.startTime) ? ` ${startTime || session.startTime}` : ''}`,
       `📍 거리: ${session.totalDistanceKm} km`,
       `⏱️ 소요 시간: ${session.totalTime}`,
       `⚡ 평균 페이스: ${session.avgPace} /km`,
@@ -1661,7 +1645,7 @@ export const TrainingShareModal: React.FC<TrainingShareModalProps> = ({
                 <label className="block text-xs font-bold text-stone-800 dark:text-stone-200 mb-1.5 flex items-center justify-between gap-2">
                   <span className="flex items-center gap-1.5">
                     <Thermometer className="w-3.5 h-3.5 text-sky-700 dark:text-sky-400" />
-                    <span>4️⃣ 카드 헤더 날씨 · 기온</span>
+                    <span>4️⃣ 카드 헤더 날씨 · 기온 · 시작 시간</span>
                   </span>
                   <span className="text-[10px] font-normal text-stone-500 dark:text-stone-400">
                     {weatherMsg || '비우면 표시 안 함'}
@@ -1713,13 +1697,62 @@ export const TrainingShareModal: React.FC<TrainingShareModalProps> = ({
                     </button>
                   )}
                 </div>
+                <div className="mt-2 pt-2 border-t border-stone-200 dark:border-stone-750 flex flex-wrap items-center gap-2">
+                  <span className="text-xs text-stone-600 dark:text-stone-300 flex items-center gap-1">
+                    <Clock className="w-3.5 h-3.5 text-sky-700 dark:text-sky-400" />
+                    시작 시간
+                  </span>
+                  <input
+                    type="time"
+                    value={startTime}
+                    onChange={(e) => setStartTime(e.target.value)}
+                    onBlur={() => saveStartTime(startTime)}
+                    className="w-28 px-2 py-1.5 rounded-lg border border-stone-300 dark:border-stone-600 bg-white dark:bg-stone-800 text-sm font-bold text-stone-900 dark:text-white"
+                  />
+                  <span className="text-[10px] text-stone-500 dark:text-stone-400">
+                    {timeMsg || 'GPX를 붙이면 자동으로 채워집니다'}
+                  </span>
+                  {startTime && (
+                    <button
+                      type="button"
+                      onClick={() => saveStartTime('')}
+                      className="ml-auto text-[11px] text-stone-500 dark:text-stone-400 hover:text-stone-800 dark:hover:text-stone-100 underline cursor-pointer"
+                    >
+                      지우기
+                    </button>
+                  )}
+                </div>
               </div>
 
-              {/* 5. 보조 지표 선택 (거리·시간·페이스는 항상 포함) */}
+              {/* 5. JOYFUL RUN 크루 로고 */}
+              <div className="p-3 rounded-xl bg-stone-50 dark:bg-stone-850 border border-stone-200 dark:border-stone-750">
+                <label className="block text-xs font-bold text-stone-800 dark:text-stone-200 flex items-center justify-between gap-2">
+                  <span className="flex items-center gap-1.5">
+                    <Sparkles className="w-3.5 h-3.5 text-amber-700 dark:text-amber-400" />
+                    <span>5️⃣ JOYFUL RUN 크루 로고</span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setShowLogo((v) => !v)}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all cursor-pointer ${
+                      showLogo
+                        ? 'bg-amber-50 dark:bg-amber-950/60 text-amber-900 dark:text-amber-300 border-amber-400 dark:border-amber-700'
+                        : 'bg-white dark:bg-stone-800 text-stone-500 dark:text-stone-400 border-stone-300 dark:border-stone-600'
+                    }`}
+                  >
+                    {showLogo ? 'ON' : 'OFF'}
+                  </button>
+                </label>
+                <p className="text-[11px] text-stone-500 dark:text-stone-400 mt-1.5">
+                  지도 우측 하단에 스탬프처럼 올립니다. (기본 ON)
+                </p>
+              </div>
+
+              {/* 6. 지표 선택 (거리·시간·페이스는 항상 포함) */}
               <div>
                 <label className="block text-xs font-semibold text-stone-700 dark:text-stone-300 mb-1.5 flex items-center gap-1.5">
                   <Sliders className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" />
-                  <span>5️⃣ 아래쪽 보조 지표 선택</span>
+                  <span>6️⃣ 아래쪽 지표 선택</span>
                 </label>
                 <div className="grid grid-cols-2 gap-1.5">
                   {/* Heart Rate Toggle */}
@@ -1788,7 +1821,7 @@ export const TrainingShareModal: React.FC<TrainingShareModalProps> = ({
                   )}
                 </div>
                 <p className="text-[10px] text-stone-500 dark:text-stone-400 mt-1.5">
-                  거리 · 시간 · 페이스는 카드 상단에 항상 들어갑니다.
+                  거리 · 시간 · 페이스는 지도 위에 항상 들어갑니다.
                 </p>
               </div>
             </div>
