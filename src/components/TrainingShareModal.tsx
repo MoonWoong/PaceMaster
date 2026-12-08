@@ -417,62 +417,9 @@ function drawContourFallback(
   ctx.restore();
 }
 
-/** 가장자리를 부드럽게 지운 이미지 — 확대한 지도가 배경과 이음새 없이 이어지게 */
-function drawFeatheredImage(
-  ctx: CanvasRenderingContext2D,
-  img: HTMLImageElement,
-  x: number,
-  y: number,
-  w: number,
-  h: number,
-  feather: number
-): void {
-  const iw = Math.max(1, Math.round(w));
-  const ih = Math.max(1, Math.round(h));
-  if (iw * ih > 9000000) {
-    ctx.drawImage(img, x, y, w, h);
-    return;
-  }
-
-  const off = document.createElement('canvas');
-  off.width = iw;
-  off.height = ih;
-  const octx = off.getContext('2d');
-  if (!octx) return;
-  octx.imageSmoothingEnabled = true;
-  octx.imageSmoothingQuality = 'high';
-  octx.drawImage(img, 0, 0, iw, ih);
-
-  const f = Math.max(1, Math.min(feather, Math.floor(Math.min(iw, ih) * 0.32)));
-  octx.globalCompositeOperation = 'destination-in';
-  const band = (
-    rx: number,
-    ry: number,
-    rw: number,
-    rh: number,
-    gx0: number,
-    gy0: number,
-    gx1: number,
-    gy1: number
-  ) => {
-    const g = octx.createLinearGradient(gx0, gy0, gx1, gy1);
-    g.addColorStop(0, 'rgba(255,255,255,0)');
-    g.addColorStop(1, 'rgba(255,255,255,1)');
-    octx.fillStyle = g;
-    octx.fillRect(rx, ry, rw, rh);
-  };
-  band(0, 0, iw, f, 0, 0, 0, f); // 위
-  band(0, ih - f, iw, f, 0, ih, 0, ih - f); // 아래
-  band(0, 0, f, ih, 0, 0, f, 0); // 왼쪽
-  band(iw - f, 0, f, ih, iw, 0, iw - f, 0); // 오른쪽
-  octx.globalCompositeOperation = 'source-over';
-
-  ctx.drawImage(off, x, y, w, h);
-}
-
 /**
  * 가민 공유 이미지식 지도 배경 — 카드 전체를 지도로 채우고,
- * 코스는 정보 스택 위 stage 영역에 맞춰 앉힌다.
+ * 코스는 정보 스택 위 stage 영역에 앉힌다. (지도는 cover 배율로 그려 빈 곳이 없게)
  */
 function drawMapBackground(
   ctx: CanvasRenderingContext2D,
@@ -490,9 +437,6 @@ function drawMapBackground(
     drawContourFallback(ctx, W, H, scale, P);
     return;
   }
-
-  const iw = hasImg && mapImg ? mapImg.naturalWidth : 1000;
-  const ih = hasImg && mapImg ? mapImg.naturalHeight : 1000;
 
   // 코스가 차지하는 이미지 내 영역 (0~1)
   let minX = 1;
@@ -512,43 +456,40 @@ function drawMapBackground(
     maxY = 1;
   }
 
-  // 바탕: 카드를 가득 채운 흐린 지도
-  if (hasImg && mapImg) {
-    const cov = Math.max(W / iw, H / ih);
-    const cw = iw * cov;
-    const ch = ih * cov;
-    ctx.save();
-    try {
-      (ctx as CanvasRenderingContext2D & { filter: string }).filter = `blur(${Math.round(
-        28 * scale
-      )}px)`;
-    } catch {
-      /* filter 미지원 — 그대로 그린다 */
-    }
-    ctx.globalAlpha = 0.95;
-    ctx.drawImage(mapImg, (W - cw) / 2, (H - ch) / 2, cw, ch);
-    ctx.restore();
-  } else {
+  if (!hasImg || !mapImg) {
+    // 지도 타일이 없을 때: 등고선 바탕 위에 코스만
     drawContourFallback(ctx, W, H, scale, P);
+    const s = Math.min(
+      (stage.w * 0.96) / Math.max(1, (maxX - minX) * 1000),
+      (stage.h * 0.96) / Math.max(1, (maxY - minY) * 1000)
+    );
+    const ox = stage.x + stage.w / 2 - ((minX + maxX) / 2) * 1000 * s;
+    const oy = stage.y + stage.h / 2 - ((minY + maxY) / 2) * 1000 * s;
+    const mapPt = (p: { x: number; y: number }) => ({ x: ox + p.x * 1000 * s, y: oy + p.y * 1000 * s });
+    drawRouteOn(ctx, mapPt, route, P, clampNum((1000 * s) / 1100, 0.95, 1.9));
+    return;
   }
 
-  // 코스를 stage 에 맞춘다
-  const routeW = Math.max(1, (maxX - minX) * iw);
-  const routeH = Math.max(1, (maxY - minY) * ih);
-  const s = Math.min((stage.w * 0.96) / routeW, (stage.h * 0.96) / routeH);
-  const ox = stage.x + stage.w / 2 - ((minX + maxX) / 2) * iw * s;
-  const oy = stage.y + stage.h / 2 - ((minY + maxY) / 2) * ih * s;
+  const iw = mapImg.naturalWidth;
+  const ih = mapImg.naturalHeight;
 
-  if (hasImg && mapImg) {
-    drawFeatheredImage(ctx, mapImg, ox, oy, iw * s, ih * s, Math.round(70 * scale));
-  }
+  // cover 배율 (지도가 카드 밖으로 나가는 만큼 여유)
+  const cov = Math.max(W / iw, H / ih);
+  const dw = iw * cov;
+  const dh = ih * cov;
 
-  const mapPt = (p: { x: number; y: number }) => ({
-    x: ox + p.x * iw * s,
-    y: oy + p.y * ih * s,
-  });
-  const unit = clampNum((iw * s) / 1100, hasImg ? 0.78 : 0.95, 1.9);
-  drawRouteOn(ctx, mapPt, route, P, unit);
+  // 코스 중심이 정보 스택 위 stage 한가운데 오도록 옮기고, 빈 곳이 생기지 않게 클램프
+  const targetCx = stage.x + stage.w / 2;
+  const targetCy = stage.y + stage.h / 2;
+  let ox = targetCx - ((minX + maxX) / 2) * dw;
+  let oy = targetCy - ((minY + maxY) / 2) * dh;
+  ox = Math.min(0, Math.max(W - dw, ox));
+  oy = Math.min(0, Math.max(H - dh, oy));
+
+  ctx.drawImage(mapImg, ox, oy, dw, dh);
+
+  const mapPt = (p: { x: number; y: number }) => ({ x: ox + p.x * dw, y: oy + p.y * dh });
+  drawRouteOn(ctx, mapPt, route, P, clampNum(dw / 1100, 0.78, 1.9));
 }
 
 /** 날씨 아이콘 — 선 없이 단순한 도형 (맑음/구름조금/흐림/비/눈) */
@@ -720,8 +661,8 @@ function renderShareCard(
 
   // ── 스크림 (헤더 · 지표 가독성)
   if (!street) {
-    // 종이 카드의 따뜻한 톤으로 지도를 아주 살짝만 눌러 준다
-    ctx.fillStyle = hexToRgba(P.bg, 0.1);
+    // 종이 카드의 따뜻한 톤으로 지도를 살짝 눌러 준다
+    ctx.fillStyle = hexToRgba(P.bg, 0.16);
     ctx.fillRect(0, 0, width, H);
   }
   const topScrimH = headerEnd + Math.round(64 * scale);

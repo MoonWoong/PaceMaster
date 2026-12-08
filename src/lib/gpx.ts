@@ -163,11 +163,15 @@ export function resampleRoute(
 
 /* ── 지도 이미지 생성 ───────────────────────────────────────────────────── */
 
-const MAP_IMG_W = 1120;
-const MAP_IMG_H = 700;
-const STORE_W = 840;
+const MAP_IMG_W = 900;
+const MAP_IMG_H = 1300;
+const STORE_W = 760;
 const STORE_H = Math.round((STORE_W * MAP_IMG_H) / MAP_IMG_W);
-const MAX_TILES = 40;
+/** 코스가 이미지에서 차지하는 최대 비율 · 세로 위치 (공유 카드 9:13 비율과 맞춤) */
+const ROUTE_BOX_W = 0.86;
+const ROUTE_BOX_H = 0.44;
+const ROUTE_ANCHOR_Y = 0.3;
+const MAX_TILES = 60;
 const OSM_TILE = 'https://tile.openstreetmap.org';
 
 function mercY(lat: number): number {
@@ -219,39 +223,30 @@ export async function buildRouteMap(
 
   const lats = points.map((p) => p[0]);
   const lons = points.map((p) => p[1]);
-  let minLat = Math.min(...lats);
-  let maxLat = Math.max(...lats);
-  let minLon = Math.min(...lons);
-  let maxLon = Math.max(...lons);
+  const minLat = Math.min(...lats);
+  const maxLat = Math.max(...lats);
+  const minLon = Math.min(...lons);
+  const maxLon = Math.max(...lons);
 
-  // 여백 8% (지도 위에서 코스가 가장자리에 붙지 않도록)
-  const latPad = (maxLat - minLat) * 0.08 || 0.002;
-  const lonPad = (maxLon - minLon) * 0.08 || 0.002;
-  minLat -= latPad;
-  maxLat += latPad;
-  minLon -= lonPad;
-  maxLon += lonPad;
-
+  // 코스가 카드의 정보 영역 위쪽에 놓이도록, 세로로 긴 지도에 코스를 위쪽에 배치한다
   let zoom = 0;
-  let canvasLeft = 0;
-  let canvasTop = 0;
   let scale = 0;
-
-  for (let z = 16; z >= 11; z--) {
+  for (let z = 17; z >= 11; z--) {
     const s = 256 * Math.pow(2, z);
     const wPx = lonToWorldX(maxLon, s) - lonToWorldX(minLon, s);
     const hPx = latToWorldY(minLat, s) - latToWorldY(maxLat, s);
-    if (wPx <= MAP_IMG_W * 0.98 && hPx <= MAP_IMG_H * 0.98) {
+    if (wPx <= MAP_IMG_W * ROUTE_BOX_W && hPx <= MAP_IMG_H * ROUTE_BOX_H) {
       zoom = z;
       scale = s;
-      const cx = (lonToWorldX(minLon, s) + lonToWorldX(maxLon, s)) / 2;
-      const cy = (latToWorldY(minLat, s) + latToWorldY(maxLat, s)) / 2;
-      canvasLeft = cx - MAP_IMG_W / 2;
-      canvasTop = cy - MAP_IMG_H / 2;
       break;
     }
   }
   if (!zoom) return null;
+
+  const cx = (lonToWorldX(minLon, scale) + lonToWorldX(maxLon, scale)) / 2;
+  const cy = (latToWorldY(maxLat, scale) + latToWorldY(minLat, scale)) / 2;
+  const canvasLeft = cx - MAP_IMG_W * 0.5;
+  const canvasTop = cy - MAP_IMG_H * ROUTE_ANCHOR_Y;
 
   const t0x = Math.floor(canvasLeft / 256);
   const t1x = Math.floor((canvasLeft + MAP_IMG_W - 1) / 256);
