@@ -272,11 +272,14 @@ export async function buildRouteMap(
   sctx.imageSmoothingQuality = 'high';
   sctx.drawImage(canvas, 0, 0, STORE_W, STORE_H);
 
+  // worldY(월드 픽셀) → mercator y → 위도
+  const mercAtWorldY = (worldY: number) => (1 - (2 * worldY) / scale) * Math.PI;
+
   // [minLat, minLon, maxLat, maxLon] — 캔버스 가장자리 기준
   const bbox: [number, number, number, number] = [
-    invMercY((((canvasTop + MAP_IMG_H) / scale) * 2 - 1) * Math.PI),
+    invMercY(mercAtWorldY(canvasTop + MAP_IMG_H)),
     (canvasLeft / scale) * 360 - 180,
-    invMercY(((canvasTop / scale) * 2 - 1) * Math.PI),
+    invMercY(mercAtWorldY(canvasTop)),
     ((canvasLeft + MAP_IMG_W) / scale) * 360 - 180,
   ];
 

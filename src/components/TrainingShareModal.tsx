@@ -677,10 +677,12 @@ function renderShareCard(
     Math.round(g * (compact ? 0.72 : 1))
   );
   const captionH = 24;
-  const maxPanelH = Math.min(
-    Math.round(avail / MAP_ASPECT),
-    format === 'portrait' ? 640 : format === 'story' ? 760 : 430
-  );
+  const maxPanelH = d.route
+    ? Math.min(
+        Math.round(avail / MAP_ASPECT),
+        format === 'portrait' ? 640 : format === 'story' ? 760 : 430
+      )
+    : Math.min(Math.round(avail / MAP_ASPECT), 360);
 
   const compute = (panelH: number, gaps: number[]) => {
     let y = Math.round(pad * 0.66);
@@ -1169,7 +1171,19 @@ export const TrainingShareModal: React.FC<TrainingShareModalProps> = ({
       let minLon: number;
       let maxLon: number;
       const mb = routeData.meta?.mapBBox;
-      if (mb) {
+      // 저장된 지도 bbox 가 코스를 감싸는지 확인 (깨진 값이면 코스 기준으로 재계산)
+      const bboxCoversRoute =
+        !!mb &&
+        mb[0] < mb[2] &&
+        mb[1] < mb[3] &&
+        routePts.every(
+          (p) =>
+            p[0] >= mb[0] - 0.02 &&
+            p[0] <= mb[2] + 0.02 &&
+            p[1] >= mb[1] - 0.02 &&
+            p[1] <= mb[3] + 0.02
+        );
+      if (mb && bboxCoversRoute) {
         [minLat, minLon, maxLat, maxLon] = mb;
       } else {
         const lats = routePts.map((p) => p[0]);
