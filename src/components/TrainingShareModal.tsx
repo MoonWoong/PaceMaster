@@ -11,7 +11,6 @@ import {
   CheckSquare,
   Square,
   Heart,
-  Footprints,
   Cloud,
   CloudRain,
   CloudSnow,
@@ -32,7 +31,8 @@ import { verifyRunnerSecurityKey } from '../lib/security';
 // 공유 카드 렌더러 (Canvas 2D) — RuNN.M
 //   · 1080px 폭 기준. 폰에서 축소해 봐도 크고 또렷하게 (큰 제목 · 큰 숫자)
 //   · 헤더: RuNN.M + 날짜 · 날씨 아이콘 · 기온 / 그 아래 큰 훈련 제목
-//   · 몸통: 지도와 거리·시간·페이스 3지표가 균형, 아래 평균심박·케이던스·러닝화
+//   · 몸통: 지도를 넓게 깔고, 좌측 하단에 데이터 3행
+//       (거리 히어로 → 시간·페이스 → 평균심박·러닝화)
 //   · 테마: editorial(오프화이트 페이퍼·오렌지) / street(매트 차콜·애시드 라임)
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -95,8 +95,10 @@ interface ShareCardData {
   startTime?: string;
   weather: TrainingWeather | null;
   temperatureC: number | null;
-  /** 지도 위에 한 줄씩 세로로 쌓는 지표 (거리·시간·페이스·평균심박·케이던스·러닝화) */
-  metrics: ShareStat[];
+  /** 첫 줄 히어로 지표 (거리) — 다른 지표보다 확연히 크게 */
+  hero: ShareStat;
+  /** 그 아래 2열 한 줄씩 쌓는 지표 (시간·페이스 / 평균심박·러닝화) */
+  rows: ShareStat[][];
   route?: ShareRouteData;
   /** JOYFUL RUN 크루 로고 스탬프 */
   showLogo: boolean;
@@ -583,9 +585,12 @@ function renderShareCard(
   const compact = format === 'square';
   const scale = compact ? 0.8 : format === 'portrait' ? 1 : 1.03;
   const pad = Math.round(74 * scale);
-  const bottomPad = Math.round(64 * scale);
+  const bottomPad = Math.round(60 * scale);
   const avail = width - pad * 2;
-  const infoW = Math.round(width * 0.68);
+  // 데이터 블록은 좌측 하단, JOYFUL RUN 로고(우측 하단)와 부딪히지 않게 폭을 줄인다
+  const logoStampW = Math.round(196 * scale);
+  const logoStampGap = Math.round(34 * scale);
+  const infoW = width - pad * 2 - logoStampW - logoStampGap;
 
   // ── 타입 크기
   const brandSize = Math.round(56 * scale);
@@ -593,9 +598,15 @@ function renderShareCard(
   const tempSize = Math.round(40 * scale);
   const iconSize = Math.round(44 * scale);
   const titleSize = Math.round(96 * scale);
-  let rowValue = Math.round(68 * scale);
+  // 거리 히어로는 고정 크기 — 카드에서 가장 큰 숫자
+  const heroValue = Math.round(168 * scale);
+  const heroLabel = Math.round(27 * scale);
+  const heroUnitRatio = 0.32;
+  let rowValue = Math.round(56 * scale);
   let rowLabel = Math.round(23 * scale);
-  let rowGap = Math.round(20 * scale);
+  let textValue = Math.round(36 * scale);
+  const sepGap = Math.round(20 * scale);
+  let blockGap = Math.round(26 * scale);
 
   // ── 제목
   const titleFit = fitFont(ctx, d.title, avail, titleSize, 800, FONT_KR, -2 * scale, 40);
@@ -611,23 +622,25 @@ function renderShareCard(
   const metaTop = titleTop + titleH + Math.round(10 * scale);
   const headerEnd = metaTop + Math.round(metaSize * 1.6);
 
-  // ── 지표 스택 (한 줄에 하나씩 세로 정렬)
-  const rowHeights = () =>
-    d.metrics.map((m) => {
-      const vs = m.text ? Math.round(rowValue * 0.6) : rowValue;
-      return { vs, h: Math.round(vs * 0.84) + Math.round(rowLabel * 1.5) + rowGap };
-    });
-  const stackHeight = () => rowHeights().reduce((a, b) => a + b.h, 0);
+  // ── 데이터 블록: 1행 거리(히어로) / 2행 시간·페이스 / 3행 평균심박·러닝화
+  const dataRows = d.rows.filter((r) => r.length > 0);
+  const rowAscent = (r: ShareStat[]) =>
+    Math.max(...r.map((m) => Math.round((m.text ? textValue : rowValue) * 0.8)));
+  const blockHeight = (ascent: number) =>
+    sepGap + ascent + Math.round(rowLabel * 1.4) + blockGap;
+  const stackHeight = () =>
+    blockHeight(Math.round(heroValue * 0.8)) +
+    dataRows.reduce((a, r) => a + blockHeight(rowAscent(r)), 0);
 
-  const minStage = Math.round(250 * scale);
+  const minStage = Math.round(300 * scale);
   for (let i = 0; i < 16; i++) {
     if (headerEnd + minStage + stackHeight() + bottomPad <= baseH) break;
     rowValue = Math.round(rowValue * 0.94);
+    textValue = Math.round(textValue * 0.95);
     rowLabel = Math.max(Math.round(16 * scale), Math.round(rowLabel * 0.97));
-    rowGap = Math.max(Math.round(7 * scale), Math.round(rowGap * 0.9));
+    blockGap = Math.max(Math.round(10 * scale), Math.round(blockGap * 0.9));
   }
 
-  const rows = rowHeights();
   const stackH = stackHeight();
   const H = Math.max(baseH, headerEnd + minStage + stackH + bottomPad);
   canvas.width = width;
@@ -731,55 +744,70 @@ function renderShareCard(
   ctx.fillStyle = P.inkSoft;
   ctx.fillText(meta, pad, metaTop + Math.round(metaSize * 0.95));
 
-  // ── 지표 스택 (지도 위, 한 줄에 하나씩)
-  let y = stackTop;
-  d.metrics.forEach((m, i) => {
-    const row = rows[i];
+  // ── 데이터 블록 (지도 위 좌측 하단): 거리 히어로 → 시간·페이스 → 평균심박·러닝화
+  const colW = infoW / 2;
 
-    // 구분선
+  const hairline = (yy: number) => {
     ctx.save();
     ctx.strokeStyle = street ? 'rgba(255,255,255,0.22)' : hexToRgba(P.ink, 0.16);
     ctx.lineWidth = 1;
     ctx.beginPath();
-    ctx.moveTo(pad, y + 0.5);
-    ctx.lineTo(pad + infoW, y + 0.5);
+    ctx.moveTo(pad, yy + 0.5);
+    ctx.lineTo(pad + infoW, yy + 0.5);
     ctx.stroke();
     ctx.restore();
+  };
 
-    const valueTop = y + Math.round(rowGap * 0.5);
-    const valueBase = valueTop + Math.round(row.vs * 0.78);
-
+  const drawStat = (m: ShareStat, x: number, top: number, valueSize: number, labelSize: number) => {
+    const valueBase = top + Math.round(valueSize * 0.8);
+    const maxW = Math.round(colW - 18 * scale);
     if (m.text) {
-      setFont(ctx, 700, row.vs, FONT_KR, -0.4 * scale);
+      const fit = fitFont(ctx, m.value, maxW, valueSize, 700, FONT_KR, -0.4 * scale, 18);
+      setFont(ctx, 700, fit, FONT_KR, -0.4 * scale);
       ctx.fillStyle = P.ink;
-      const label = fitFont(ctx, m.value, infoW, row.vs, 700, FONT_KR, -0.4 * scale, 20);
-      setFont(ctx, 700, label, FONT_KR, -0.4 * scale);
-      ctx.fillText(m.value, pad, valueBase);
+      ctx.fillText(m.value, x, valueBase);
     } else {
-      setFont(ctx, 800, row.vs, FONT_NUM, -0.6 * scale);
+      setFont(ctx, 800, valueSize, FONT_NUM, -0.6 * scale);
       ctx.fillStyle = P.ink;
-      ctx.fillText(m.value, pad, valueBase);
+      ctx.fillText(m.value, x, valueBase);
       if (m.unit) {
         const vw = ctx.measureText(m.value).width;
-        setFont(ctx, 600, Math.round(row.vs * 0.44), FONT_KR, 0);
+        setFont(ctx, 600, Math.round(valueSize * (valueSize > 100 ? heroUnitRatio : 0.42)), FONT_KR, 0);
         ctx.fillStyle = P.muted;
-        ctx.fillText(m.unit, pad + vw + Math.round(9 * scale), valueBase);
+        ctx.fillText(m.unit, x + vw + Math.round(8 * scale), valueBase);
       }
     }
 
     // 라벨
-    setFont(ctx, 600, rowLabel, FONT_KR, 0.8 * scale);
+    setFont(ctx, 600, labelSize, FONT_KR, 0.8 * scale);
     ctx.fillStyle = P.muted;
-    ctx.fillText(m.label, pad, valueBase + Math.round(rowLabel * 1.35));
+    ctx.fillText(m.label, x, valueBase + Math.round(labelSize * 1.4));
+  };
 
-    y += row.h;
+  let y = stackTop;
+  hairline(y);
+  drawStat(d.hero, pad, y + sepGap, heroValue, heroLabel);
+  y += blockHeight(Math.round(heroValue * 0.8));
+
+  dataRows.forEach((r) => {
+    hairline(y);
+    r.forEach((m, ci) => {
+      drawStat(
+        m,
+        pad + ci * colW,
+        y + sepGap,
+        m.text ? textValue : rowValue,
+        rowLabel
+      );
+    });
+    y += blockHeight(rowAscent(r));
   });
 
   // ── JOYFUL RUN 크루 로고 (지도 위 우측 하단 스탬프)
   const hasLogo = d.showLogo && !!logoImg && logoImg.naturalWidth > 0;
   let logoH = 0;
   if (hasLogo && logoImg) {
-    const logoW = Math.round(196 * scale);
+    const logoW = logoStampW;
     logoH = Math.round((logoImg.naturalHeight / logoImg.naturalWidth) * logoW);
     ctx.save();
     ctx.globalAlpha = street ? 0.9 : 0.92;
@@ -939,7 +967,6 @@ export const TrainingShareModal: React.FC<TrainingShareModalProps> = ({
   // 보조 지표 선택 (거리·시간·페이스는 카드의 핵심이라 항상 포함)
   const [selectedMetrics, setSelectedMetrics] = useState({
     hr: true, // 평균심박
-    cadence: true, // 케이던스
     shoe: !!session.shoeName, // 착용 러닝화
   });
 
@@ -1045,8 +1072,6 @@ export const TrainingShareModal: React.FC<TrainingShareModalProps> = ({
     return Math.min(192, Math.max(168, Math.round(184 - (totalSec - 270) * 0.05)));
   }, [session.avgPace]);
 
-  const cadenceLabel = `${cadenceSpm} spm`;
-
   const buildCardData = (): ShareCardData => {
     const weekdayNames = ['일', '월', '화', '수', '목', '금', '토'];
     const [yy, mm, dd] = session.date.split('-').map((v) => parseInt(v, 10));
@@ -1133,23 +1158,27 @@ export const TrainingShareModal: React.FC<TrainingShareModalProps> = ({
       };
     }
 
-    // ── 거리 · 시간 · 페이스 (카드 상단 3지표)
-    const metrics: ShareStat[] = [
-      { label: '거리', value: session.totalDistanceKm.toFixed(2), unit: 'km' },
-      { label: '시간', value: session.totalTime, unit: '' },
-      {
-        label: '페이스',
-        value: session.avgPace.replace(/\s*\/\s*km$/i, ''),
-        unit: '/km',
-      },
+    // ── 거리(히어로) → 시간·페이스 한 줄 → 평균심박·러닝화 한 줄
+    const hero: ShareStat = {
+      label: '거리',
+      value: session.totalDistanceKm.toFixed(2),
+      unit: 'km',
+    };
+
+    const rows: ShareStat[][] = [
+      [
+        { label: '시간', value: session.totalTime, unit: '' },
+        {
+          label: '페이스',
+          value: session.avgPace.replace(/\s*\/\s*km$/i, ''),
+          unit: '/km',
+        },
+      ],
     ];
 
-    // ── 이어서 평균심박 · 케이던스 · 러닝화 (한 줄씩 아래로)
+    const bottomRow: ShareStat[] = [];
     if (selectedMetrics.hr) {
-      metrics.push({ label: '평균심박', value: `${session.avgHr}`, unit: 'bpm' });
-    }
-    if (selectedMetrics.cadence) {
-      metrics.push({ label: '케이던스', value: `${cadenceSpm}`, unit: 'spm' });
+      bottomRow.push({ label: '평균심박', value: `${session.avgHr}`, unit: 'bpm' });
     }
     if (selectedMetrics.shoe && session.shoeName) {
       // 카드에는 모델명만 (브랜드 앞말·대회 꼬리표는 뺀다)
@@ -1157,8 +1186,9 @@ export const TrainingShareModal: React.FC<TrainingShareModalProps> = ({
       const shoeTokens = shoeRaw.split(/\s+/).filter(Boolean);
       const shoeShort =
         shoeTokens.length > 3 ? shoeTokens.slice(shoeTokens.length - 3).join(' ') : shoeRaw;
-      metrics.push({ label: '러닝화', value: shoeShort, unit: '', text: true });
+      bottomRow.push({ label: '러닝화', value: shoeShort, unit: '', text: true });
     }
+    if (bottomRow.length > 0) rows.push(bottomRow);
 
     const temperatureC =
       temperature.trim() !== '' && Number.isFinite(Number(temperature))
@@ -1171,7 +1201,8 @@ export const TrainingShareModal: React.FC<TrainingShareModalProps> = ({
       startTime: startTime.trim() || undefined,
       weather,
       temperatureC,
-      metrics,
+      hero,
+      rows,
       route,
       showLogo,
     };
@@ -1308,7 +1339,6 @@ export const TrainingShareModal: React.FC<TrainingShareModalProps> = ({
       `⏱️ 소요 시간: ${session.totalTime}`,
       `⚡ 평균 페이스: ${session.avgPace} /km`,
       selectedMetrics.hr ? `❤️ 평균/최고 심박: ${session.avgHr} / ${session.maxHr} bpm` : '',
-      selectedMetrics.cadence ? `케이던스: ${cadenceLabel}（추정）` : '',
       selectedMetrics.shoe && session.shoeName ? `👟 착용 러닝화: ${session.shoeName}` : '',
       weather ? `☁️ 날씨: ${WEATHER_OPTIONS.find((w) => w.key === weather)?.label ?? ''}${
         temperature ? ` ${temperature}°C` : ''
@@ -1706,27 +1736,6 @@ export const TrainingShareModal: React.FC<TrainingShareModalProps> = ({
                     )}
                   </button>
 
-                  {/* Cadence Toggle */}
-                  <button
-                    type="button"
-                    onClick={() => toggleMetric('cadence')}
-                    className={`p-2 rounded-xl border text-xs text-left flex items-center justify-between cursor-pointer transition-colors ${
-                      selectedMetrics.cadence
-                        ? 'bg-emerald-50 dark:bg-emerald-950/70 text-emerald-950 dark:text-emerald-300 border-emerald-400 dark:border-emerald-700 font-bold'
-                        : 'bg-white dark:bg-stone-800 text-stone-600 dark:text-stone-300 border-stone-200 dark:border-stone-700 hover:border-stone-300 dark:hover:border-stone-600'
-                    }`}
-                  >
-                    <div className="flex items-center gap-1.5">
-                      <Footprints className="w-3.5 h-3.5 text-amber-700 dark:text-amber-400" />
-                      <span>케이던스</span>
-                    </div>
-                    {selectedMetrics.cadence ? (
-                      <CheckSquare className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" />
-                    ) : (
-                      <Square className="w-3.5 h-3.5 text-stone-400" />
-                    )}
-                  </button>
-
                   {/* Shoe Toggle (visible if shoeName exists) */}
                   {session.shoeName && (
                     <button
@@ -1751,7 +1760,8 @@ export const TrainingShareModal: React.FC<TrainingShareModalProps> = ({
                   )}
                 </div>
                 <p className="text-[10px] text-stone-500 dark:text-stone-400 mt-1.5">
-                  거리 · 시간 · 페이스는 지도 위에 항상 들어갑니다.
+                  거리는 가장 크게, 시간·페이스와 평균심박·러닝화는 두 줄로 들어갑니다. (케이던스는
+                  카드에서 빠졌습니다.)
                 </p>
               </div>
             </div>
