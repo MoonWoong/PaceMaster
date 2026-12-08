@@ -588,7 +588,7 @@ function renderShareCard(
   const bottomPad = Math.round(60 * scale);
   const avail = width - pad * 2;
   // 데이터 블록은 좌측 하단, JOYFUL RUN 로고(우측 하단)와 부딪히지 않게 폭을 줄인다
-  const logoStampW = Math.round(196 * scale);
+  const logoStampW = Math.round(258 * scale);
   const logoStampGap = Math.round(34 * scale);
   const infoW = width - pad * 2 - logoStampW - logoStampGap;
 
@@ -597,7 +597,7 @@ function renderShareCard(
   const metaSize = Math.round(29 * scale);
   const tempSize = Math.round(40 * scale);
   const iconSize = Math.round(44 * scale);
-  const titleSize = Math.round(96 * scale);
+  const titleSize = Math.round(82 * scale);
   // 거리 히어로는 고정 크기 — 카드에서 가장 큰 숫자
   const heroValue = Math.round(168 * scale);
   const heroLabel = Math.round(27 * scale);
@@ -809,9 +809,15 @@ function renderShareCard(
   if (hasLogo && logoImg) {
     const logoW = logoStampW;
     logoH = Math.round((logoImg.naturalHeight / logoImg.naturalWidth) * logoW);
+    // 좌측 데이터 블록과 균형: 로고 세로 중앙을 데이터 스택의 중앙~살짝 아래(55%)에 두고,
+    // 바닥에 처지지 않도록 아래 여백을 남긴다. (1:1 · 9:13 · 9:16 공통)
+    const logoCenterY = stackTop + stackH * 0.55;
+    const logoTop = Math.round(
+      clampNum(logoCenterY - logoH / 2, headerEnd, H - bottomPad - logoH)
+    );
     ctx.save();
     ctx.globalAlpha = street ? 0.9 : 0.92;
-    ctx.drawImage(logoImg, width - pad - logoW, H - bottomPad - logoH, logoW, logoH);
+    ctx.drawImage(logoImg, width - pad - logoW, logoTop, logoW, logoH);
     ctx.restore();
   }
 
