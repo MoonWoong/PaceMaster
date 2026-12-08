@@ -581,16 +581,16 @@ function renderShareCard(
   ctx.textAlign = 'left';
 
   // ── 타입
-  const brandSize = Math.round(50 * scale);
-  const metaSize = Math.round(25 * scale);
-  const tempSize = Math.round(34 * scale);
-  const iconSize = Math.round(38 * scale);
+  const brandSize = Math.round(58 * scale);
+  const metaSize = Math.round(31 * scale);
+  const tempSize = Math.round(42 * scale);
+  const iconSize = Math.round(46 * scale);
   const titleSize = Math.round(98 * scale);
-  const keyLabelSize = Math.round(28 * scale);
-  const keyUnitSize = Math.round(27 * scale);
-  const subLabelSize = Math.round(24 * scale);
+  const keyLabelSize = Math.round(32 * scale);
+  const keyUnitSize = Math.round(30 * scale);
+  const subLabelSize = Math.round(29 * scale);
   const subValueSize = Math.round(64 * scale);
-  const subUnitSize = Math.round(25 * scale);
+  const subUnitSize = Math.round(29 * scale);
 
   // ── 제목
   const titleFit = fitFont(ctx, d.title, avail, titleSize, 800, FONT_KR, -2 * scale, 44);
