@@ -104,8 +104,8 @@ export interface TrainingSession {
   shoeName?: string; // 착용 러닝화 (마일리지 연동 없음)
   shoeId?: string;
   laps: TrainingLap[];
-  /** GPS 코스 경로 (간소화된 [lat, lng] 배열, 보통 120~160점) */
-  route?: [number, number][];
+  /** GPS 코스 경로 — Firestore가 중첩 배열을 지원하지 않으므로 [lat, lng, lat, lng, ...] 평면 배열 (보통 160점) */
+  route?: number[];
   /** 경로 지점별 고도 (m) */
   routeElevation?: number[];
   routeMeta?: TrainingRouteMeta;

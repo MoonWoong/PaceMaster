@@ -1002,7 +1002,7 @@ export const TrainingShareModal: React.FC<TrainingShareModalProps> = ({
 
   // GPS 코스 (GPX) — 세션에 저장된 경로를 불러오고, 새 파일을 붙일 수 있다
   const [routeData, setRouteData] = useState<{
-    route?: [number, number][];
+    route?: number[];
     elevation?: number[];
     meta?: TrainingRouteMeta;
   }>({
@@ -1083,7 +1083,9 @@ export const TrainingShareModal: React.FC<TrainingShareModalProps> = ({
         attribution: map?.attribution || '© OpenStreetMap contributors',
         importedAt: new Date().toISOString(),
       };
-      const next = { route: simplified.points, elevation: simplified.elevation, meta };
+      // Firestore는 배열 안의 배열을 저장할 수 없어 [lat, lng, lat, lng, ...] 로 평탄화
+      const flatRoute = simplified.points.flat();
+      const next = { route: flatRoute, elevation: simplified.elevation, meta };
       setRouteData(next);
       if (onUpdateSession) await onUpdateSession(next);
       setRouteMsg(
@@ -1164,8 +1166,12 @@ export const TrainingShareModal: React.FC<TrainingShareModalProps> = ({
 
     // ── GPS 코스 (경로 → 패널 정규화 좌표)
     let route: ShareRouteData | undefined;
-    const routePts = routeData.route;
-    if (routePts && routePts.length > 1) {
+    const flat = routeData.route;
+    const routePts: [number, number][] = [];
+    if (flat) {
+      for (let i = 0; i + 1 < flat.length; i += 2) routePts.push([flat[i], flat[i + 1]]);
+    }
+    if (routePts.length > 1) {
       let minLat: number;
       let maxLat: number;
       let minLon: number;
