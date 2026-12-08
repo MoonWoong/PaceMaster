@@ -91,6 +91,8 @@ export interface TrainingRouteMeta {
   importedAt?: string;
 }
 
+export type TrainingWeather = 'sunny' | 'partly_cloudy' | 'cloudy' | 'rain' | 'snow';
+
 export interface TrainingSession {
   id: string;
   date: string; // YYYY-MM-DD
@@ -109,6 +111,10 @@ export interface TrainingSession {
   /** 경로 지점별 고도 (m) */
   routeElevation?: number[];
   routeMeta?: TrainingRouteMeta;
+  /** 공유 카드 헤더용 그날 날씨 (선택) */
+  weather?: TrainingWeather;
+  /** 공유 카드 헤더용 그날 기온 °C (선택) */
+  temperatureC?: number;
   createdAt: string;
 }
 

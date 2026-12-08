@@ -10,35 +10,36 @@ import {
   Sliders,
   CheckSquare,
   Square,
-  Timer,
-  Zap,
   Heart,
   Footprints,
-  Flame,
-  Calendar,
-  BarChart2,
-  FileText,
+  Cloud,
+  CloudRain,
+  CloudSnow,
+  Sun,
+  CloudSun,
+  Thermometer,
   Map as MapIcon,
   Upload,
   Loader2,
   Trash2,
 } from 'lucide-react';
-import { TrainingSession, TrainingRouteMeta } from '../types';
+import { TrainingSession, TrainingRouteMeta, TrainingWeather } from '../types';
 import { parseGpx, resampleRoute, buildRouteMap, haversineM } from '../lib/gpx';
 import { verifyRunnerSecurityKey } from '../lib/security';
 
 // ─────────────────────────────────────────────────────────────────────────────
-// 공유 카드 렌더러 (Canvas 2D)
-//   · editorial : 클린 에디토리얼 — 오프화이트 페이퍼 · 헤어라인 · 인터내셔널 오렌지
-//   · street    : 스트릿 크루 — 매트 차콜 · 모노 라벨 · 애시드 라임
+// 공유 카드 렌더러 (Canvas 2D) — RuNN.M
+//   · 1080px 폭 기준. 폰에서 축소해 봐도 크고 또렷하게 (큰 제목 · 큰 숫자)
+//   · 헤더: RuNN.M + 날짜 · 날씨 아이콘 · 기온 / 그 아래 큰 훈련 제목
+//   · 몸통: 지도와 거리·시간·페이스 3지표가 균형, 아래 평균심박·케이던스·러닝화
+//   · 테마: editorial(오프화이트 페이퍼·오렌지) / street(매트 차콜·애시드 라임)
 // ─────────────────────────────────────────────────────────────────────────────
 
-const FONT_SANS =
-  "'IBM Plex Sans KR','Pretendard',-apple-system,BlinkMacSystemFont,'Segoe UI','Malgun Gothic',sans-serif";
+const FONT_KR =
+  "'Pretendard','IBM Plex Sans KR',-apple-system,BlinkMacSystemFont,'Malgun Gothic',sans-serif";
 const FONT_DISPLAY = "'Archivo','Helvetica Neue',Arial,sans-serif";
-const FONT_MONO =
-  "'IBM Plex Mono',ui-monospace,SFMono-Regular,Consolas,'Liberation Mono',monospace";
-const FONT_SERIF = "Georgia,'Times New Roman',serif";
+const FONT_NUM =
+  "'Barlow Condensed','Archivo','Pretendard','IBM Plex Sans KR','Helvetica Neue',Arial,sans-serif";
 
 const ED = {
   paper: '#F6F4EF',
@@ -47,27 +48,15 @@ const ED = {
   muted: '#8B8578',
   hair: '#DEDAD0',
   accent: '#FF4D1C',
-  track: '#E7E2D7',
 };
 
 const ST = {
   bg: '#111214',
   ink: '#F4F4F0',
   muted: '#8B9099',
-  dim: '#5C6168',
   hair: '#26292D',
   acid: '#D4FF00',
-  bar: '#4A4F55',
 };
-
-interface ShareMetricData {
-  key: string;
-  label: string;
-  labelEn: string;
-  value: string;
-  unit: string;
-  note?: string;
-}
 
 interface ShareRouteData {
   /** 지도 배경 이미지 (그레이스케일 data URL) */
@@ -78,7 +67,7 @@ interface ShareRouteData {
   start: { x: number; y: number };
   finish: { x: number; y: number };
   looped: boolean;
-  /** 코스 폭(동서) 실거리 m — 축척 막대 계산용 */
+  /** 코스 폭(동서) 실거리 m */
   widthM: number;
   elev?: number[];
   eleMin: number;
@@ -89,20 +78,21 @@ interface ShareRouteData {
   points: number;
 }
 
+interface ShareStat {
+  label: string;
+  value: string;
+  unit: string;
+}
+
 interface ShareCardData {
   title: string;
   dateMeta: string;
-  distance: string;
-  time: string;
-  pace: string;
-  avgHr: number;
-  maxHr: number;
-  cadence: string;
-  shoe: string;
-  calories: string;
-  notes: string;
-  heroRows: { labelEn: string; value: string }[];
-  metrics: ShareMetricData[];
+  weather: TrainingWeather | null;
+  temperatureC: number | null;
+  /** 거리 · 시간 · 페이스 */
+  keyMetrics: ShareStat[];
+  /** 평균심박 · 케이던스 · 러닝화 */
+  subMetrics: ShareStat[];
   route?: ShareRouteData;
 }
 
@@ -154,14 +144,10 @@ const ST_PALETTE: CardPalette = {
   track: 'rgba(255,255,255,0.10)',
 };
 
-/** 지도 배경 이미지의 가로:세로 비율 (lib/gpx.ts 의 캔버스와 동일) */
-const MAP_ASPECT = 1120 / 700;
-
 function mercY(lat: number): number {
   return Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI) / 360));
 }
 
-/** 지도 위 코스 그리기 */
 function setFont(
   ctx: CanvasRenderingContext2D,
   weight: string | number,
@@ -263,7 +249,13 @@ function rrPath(
 }
 
 // Deterministic fine grain so every export looks identical
-function grain(ctx: CanvasRenderingContext2D, w: number, h: number, color: string, alpha: number): void {
+function grain(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  color: string,
+  alpha: number
+): void {
   let seed = 20261205;
   const rnd = () => {
     seed = (seed * 1664525 + 1013904223) % 4294967296;
@@ -272,7 +264,7 @@ function grain(ctx: CanvasRenderingContext2D, w: number, h: number, color: strin
   ctx.save();
   ctx.globalAlpha = alpha;
   ctx.fillStyle = color;
-  const count = Math.round((w * h) / 700);
+  const count = Math.round((w * h) / 900);
   for (let i = 0; i < count; i++) {
     const x = rnd() * w;
     const y = rnd() * h;
@@ -282,6 +274,7 @@ function grain(ctx: CanvasRenderingContext2D, w: number, h: number, color: strin
   ctx.restore();
 }
 
+/** 지도 위 코스 — 라벨 없이 선과 점만 (카드처럼 깔끔하게) */
 function drawRoutePath(
   ctx: CanvasRenderingContext2D,
   x: number,
@@ -295,6 +288,7 @@ function drawRoutePath(
   const pts = route.pts.map(px);
   if (pts.length < 2) return;
 
+  const unit = w / 928;
   const trace = () => {
     ctx.beginPath();
     ctx.moveTo(pts[0].x, pts[0].y);
@@ -305,192 +299,99 @@ function drawRoutePath(
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
 
-  // casing (지도 위에서 코스가 또렷하게)
   trace();
   ctx.strokeStyle = P.mapCasing;
-  ctx.lineWidth = 11;
+  ctx.lineWidth = 12 * unit;
   ctx.stroke();
 
-  // soft glow
   trace();
   ctx.strokeStyle = P.accent;
-  ctx.globalAlpha = 0.22;
-  ctx.lineWidth = 16;
+  ctx.globalAlpha = 0.14;
+  ctx.lineWidth = 16 * unit;
   ctx.stroke();
   ctx.globalAlpha = 1;
 
-  // main line
   trace();
   ctx.strokeStyle = P.accent;
-  ctx.lineWidth = 5;
+  ctx.lineWidth = 6 * unit;
   ctx.stroke();
 
   // 1km 마커
   route.kmMarks.forEach((m) => {
     const p = px(m);
     ctx.beginPath();
-    ctx.arc(p.x, p.y, 4.2, 0, Math.PI * 2);
+    ctx.arc(p.x, p.y, 4.4 * unit, 0, Math.PI * 2);
     ctx.fillStyle = P.dark ? P.accent : '#FFFFFF';
     ctx.fill();
-    ctx.lineWidth = 2;
+    ctx.lineWidth = 2.2 * unit;
     ctx.strokeStyle = P.accent;
     ctx.stroke();
   });
 
-  // 출발/도착
-  const drawPin = (p: { x: number; y: number }, filled: boolean) => {
-    const c = px(p);
-    ctx.beginPath();
-    ctx.arc(c.x, c.y, 8, 0, Math.PI * 2);
-    ctx.fillStyle = filled ? P.accent : P.dark ? '#111214' : '#FFFFFF';
-    ctx.fill();
-    ctx.lineWidth = 3;
-    ctx.strokeStyle = filled ? (P.dark ? '#111214' : '#FFFFFF') : P.accent;
-    ctx.stroke();
-  };
-  drawPin(route.start, true);
-  if (!route.looped) drawPin(route.finish, false);
-
-  // 핀 라벨
-  const label = route.looped ? 'START · FINISH' : 'START';
-  const anchor = px(route.start);
-  setFont(ctx, 600, 10, FONT_MONO, 1.8);
-  const lw = ctx.measureText(label).width;
-  const right = anchor.x < x + w * 0.5;
-  const lx = right ? anchor.x + 14 : anchor.x - 14 - lw;
-  const ly = anchor.y - 30 > y + 8 ? anchor.y - 24 : anchor.y + 14;
-  ctx.textAlign = 'left';
-  ctx.strokeStyle = P.dark ? 'rgba(0,0,0,0.55)' : 'rgba(255,255,255,0.9)';
-  ctx.lineWidth = 3;
-  if ('strokeText' in ctx) ctx.strokeText(label, lx, ly);
-  ctx.fillStyle = P.ink;
-  ctx.fillText(label, lx, ly);
+  // 출발 / 도착 (원형 핀만)
+  const start = px(route.start);
+  ctx.beginPath();
+  ctx.arc(start.x, start.y, 9 * unit, 0, Math.PI * 2);
+  ctx.fillStyle = P.accent;
+  ctx.fill();
+  ctx.lineWidth = 3.5 * unit;
+  ctx.strokeStyle = P.dark ? '#111214' : '#FFFFFF';
+  ctx.stroke();
 
   if (!route.looped) {
-    const f = px(route.finish);
-    setFont(ctx, 600, 10, FONT_MONO, 1.8);
-    const fw = ctx.measureText('FINISH').width;
-    const fr = f.x < x + w * 0.5;
-    const fx = fr ? f.x + 14 : f.x - 14 - fw;
-    const fy = f.y - 30 > y + 8 ? f.y - 24 : f.y + 14;
-    ctx.strokeStyle = P.dark ? 'rgba(0,0,0,0.55)' : 'rgba(255,255,255,0.9)';
-    ctx.lineWidth = 3;
-    if ('strokeText' in ctx) ctx.strokeText('FINISH', fx, fy);
-    ctx.fillStyle = P.ink;
-    ctx.fillText('FINISH', fx, fy);
+    const fin = px(route.finish);
+    ctx.beginPath();
+    ctx.arc(fin.x, fin.y, 9 * unit, 0, Math.PI * 2);
+    ctx.fillStyle = P.dark ? P.bg : '#FFFFFF';
+    ctx.fill();
+    ctx.lineWidth = 4 * unit;
+    ctx.strokeStyle = P.accent;
+    ctx.stroke();
   }
 
   ctx.restore();
 }
 
-/** 방위 표시 · 축척 막대 · 출처 */
-function drawMapChrome(
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  w: number,
-  h: number,
-  route: ShareRouteData,
-  P: CardPalette
-): void {
-  ctx.save();
-
-  // 북쪽 화살표
-  const nx = x + w - 26;
-  const ny = y + 26;
-  ctx.beginPath();
-  ctx.moveTo(nx, ny - 12);
-  ctx.lineTo(nx - 6, ny + 3);
-  ctx.lineTo(nx, ny);
-  ctx.lineTo(nx + 6, ny + 3);
-  ctx.closePath();
-  ctx.fillStyle = P.ink;
-  ctx.fill();
-  setFont(ctx, 600, 9, FONT_MONO, 1.6);
-  ctx.fillStyle = P.muted;
-  ctx.textAlign = 'center';
-  ctx.fillText('N', nx, ny + 7);
-  ctx.textAlign = 'left';
-
-  // 축척 막대 (실거리 기준)
-  const targetPx = Math.round(w * 0.15);
-  const metersPerPx = route.widthM / w;
-  const raw = targetPx * metersPerPx;
-  const nice = [100, 200, 250, 500, 1000, 2000, 5000].reduce((best, v) =>
-    Math.abs(v - raw) < Math.abs(best - raw) ? v : best
-  );
-  const barPx = Math.max(28, Math.round(nice / metersPerPx));
-  const bx = x + 26;
-  const by = y + h - 26;
-  ctx.strokeStyle = P.ink;
-  ctx.lineWidth = 1.6;
-  ctx.beginPath();
-  ctx.moveTo(bx, by);
-  ctx.lineTo(bx + barPx, by);
-  ctx.moveTo(bx, by - 4);
-  ctx.lineTo(bx, by + 4);
-  ctx.moveTo(bx + barPx, by - 4);
-  ctx.lineTo(bx + barPx, by + 4);
-  ctx.stroke();
-  setFont(ctx, 500, 9, FONT_MONO, 1.2);
-  ctx.fillStyle = P.muted;
-  ctx.fillText(nice >= 1000 ? `${nice / 1000} km` : `${nice} m`, bx, by + 8);
-
-  // 출처
-  if (route.mapUrl) {
-    setFont(ctx, 500, 8.5, FONT_MONO, 0.6);
-    ctx.fillStyle = P.muted;
-    ctx.textAlign = 'right';
-    ctx.fillText(route.attribution, x + w - 20, y + h - 22);
-    ctx.textAlign = 'left';
-  }
-
-  ctx.restore();
-}
-
-/** 코스가 없을 때의 우아한 폴백 (스타디움 트랙 모티프) */
+/** 코스가 없을 때 — 트랙 모티프만 남긴 조용한 패널 */
 function drawCourseFallback(
   ctx: CanvasRenderingContext2D,
   x: number,
   y: number,
   w: number,
   h: number,
+  scale: number,
   P: CardPalette
 ): void {
   ctx.save();
-  rrPath(ctx, x, y, w, h, 16);
+  rrPath(ctx, x, y, w, h, 26);
   ctx.clip();
-  ctx.fillStyle = P.dark ? 'rgba(255,255,255,0.02)' : 'rgba(255,255,255,0.5)';
+  ctx.fillStyle = P.dark ? 'rgba(255,255,255,0.025)' : 'rgba(255,255,255,0.55)';
   ctx.fillRect(x, y, w, h);
 
   const cx = x + w / 2;
   const cy = y + h / 2;
-  for (let i = 0; i < 5; i++) {
-    const inset = 26 + i * 18;
+  for (let i = 0; i < 4; i++) {
+    const inset = 30 * scale + i * 20 * scale;
     ctx.strokeStyle = P.track;
     ctx.lineWidth = 1;
-    rrPath(ctx, x + inset, y + inset * 0.6, w - inset * 2, h - inset * 1.2, Math.min(w, h) * 0.32);
+    rrPath(
+      ctx,
+      x + inset,
+      y + inset * 0.62,
+      w - inset * 2,
+      h - inset * 1.24,
+      Math.min(w, h) * 0.3
+    );
     ctx.stroke();
   }
   ctx.beginPath();
-  ctx.arc(cx, cy - 16, 4, 0, Math.PI * 2);
+  ctx.arc(cx, cy, 7 * scale, 0, Math.PI * 2);
   ctx.fillStyle = P.accent;
   ctx.fill();
-
-  setFont(ctx, 600, 11, FONT_MONO, 3);
-  ctx.fillStyle = P.muted;
-  ctx.textAlign = 'center';
-  ctx.fillText('GPS COURSE', cx, cy + 6);
-  setFont(ctx, 500, 10, FONT_MONO, 0.6);
-  ctx.fillStyle = P.muted;
-  ctx.globalAlpha = 0.75;
-  ctx.fillText('코스 데이터 없음', cx, cy + 24);
-  ctx.globalAlpha = 1;
-  ctx.textAlign = 'left';
   ctx.restore();
 }
 
-/** 메인 코스 맵 패널 */
+/** 메인 지도 패널 */
 function drawMapPanel(
   ctx: CanvasRenderingContext2D,
   x: number,
@@ -498,15 +399,23 @@ function drawMapPanel(
   w: number,
   h: number,
   route: ShareRouteData | undefined,
+  scale: number,
   P: CardPalette,
   mapImg: HTMLImageElement | null
 ): void {
+  const radius = 28;
   ctx.save();
-  rrPath(ctx, x, y, w, h, 16);
+  rrPath(ctx, x, y, w, h, radius);
   ctx.clip();
 
   if (!route) {
-    drawCourseFallback(ctx, x, y, w, h, P);
+    drawCourseFallback(ctx, x, y, w, h, scale, P);
+    ctx.restore();
+    ctx.save();
+    rrPath(ctx, x + 0.5, y + 0.5, w - 1, h - 1, radius);
+    ctx.strokeStyle = P.hair;
+    ctx.lineWidth = 1;
+    ctx.stroke();
     ctx.restore();
     return;
   }
@@ -523,10 +432,10 @@ function drawMapPanel(
     ctx.fillStyle = P.mapWash;
     ctx.fillRect(x, y, w, h);
   } else {
-    // 벡터 폴백: 그리드 + 등고선 느낌
-    ctx.strokeStyle = P.dark ? 'rgba(255,255,255,0.06)' : 'rgba(20,20,20,0.07)';
+    // 벡터 폴백: 은은한 격자 + 등고선 느낌
+    ctx.strokeStyle = P.dark ? 'rgba(255,255,255,0.06)' : 'rgba(20,20,20,0.06)';
     ctx.lineWidth = 1;
-    const step = 44;
+    const step = 56;
     for (let gx = x + step; gx < x + w; gx += step) {
       ctx.beginPath();
       ctx.moveTo(gx + 0.5, y);
@@ -544,7 +453,8 @@ function drawMapPanel(
       ctx.strokeStyle = P.dark ? 'rgba(255,255,255,0.045)' : 'rgba(20,20,20,0.05)';
       for (let sx = x - 40; sx <= x + w + 40; sx += 8) {
         const t = (sx - x) / w;
-        const py = y + h * (0.28 + i * 0.2) + Math.sin(t * Math.PI * 2 + i * 1.7) * h * 0.06;
+        const py =
+          y + h * (0.3 + i * 0.2) + Math.sin(t * Math.PI * 2 + i * 1.7) * h * 0.055;
         if (sx === x - 40) ctx.moveTo(sx, py);
         else ctx.lineTo(sx, py);
       }
@@ -553,64 +463,103 @@ function drawMapPanel(
   }
 
   drawRoutePath(ctx, x, y, w, h, route, P);
-  drawMapChrome(ctx, x, y, w, h, route, P);
 
-  // 패널 테두리
+  // 지도 출처 (OpenStreetMap 조건)
+  if (route.mapUrl) {
+    setFont(ctx, 500, Math.round(16 * scale), FONT_KR, 0);
+    ctx.fillStyle = P.muted;
+    ctx.globalAlpha = P.dark ? 0.72 : 0.85;
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'alphabetic';
+    ctx.fillText(route.attribution, x + w - 18, y + h - 16);
+    ctx.globalAlpha = 1;
+    ctx.textAlign = 'left';
+  }
+
   ctx.restore();
   ctx.save();
-  rrPath(ctx, x + 0.5, y + 0.5, w - 1, h - 1, 16);
+  rrPath(ctx, x + 0.5, y + 0.5, w - 1, h - 1, radius);
   ctx.strokeStyle = P.hair;
   ctx.lineWidth = 1;
   ctx.stroke();
   ctx.restore();
 }
 
-/** 고도 프로파일 */
-function drawElevation(
+/** 날씨 아이콘 — 선 없이 단순한 도형 (맑음/구름조금/흐림/비/눈) */
+function drawWeatherIcon(
   ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  w: number,
-  h: number,
-  route: ShareRouteData,
+  cx: number,
+  cy: number,
+  size: number,
+  kind: TrainingWeather,
   P: CardPalette
 ): void {
-  const vals = route.elev || [];
-  if (vals.length < 2) return;
+  const s = size;
+  const ink = P.ink;
+  const acc = P.accent;
 
-  setFont(ctx, 500, 9, FONT_MONO, 2);
-  ctx.fillStyle = P.muted;
-  ctx.fillText('ELEVATION', x, y);
-  setFont(ctx, 500, 9, FONT_MONO, 0.8);
-  ctx.textAlign = 'right';
-  ctx.fillText(`${route.eleMin}–${route.eleMax} m`, x + w, y);
-  ctx.textAlign = 'left';
+  const cloud = (oy: number, cs: number) => {
+    const cw = 0.86 * cs;
+    ctx.fillStyle = ink;
+    ctx.beginPath();
+    ctx.arc(cx - 0.21 * cs, cy + oy + 0.055 * cs, 0.185 * cs, 0, Math.PI * 2);
+    ctx.arc(cx + 0.02 * cs, cy + oy - 0.07 * cs, 0.255 * cs, 0, Math.PI * 2);
+    ctx.arc(cx + 0.25 * cs, cy + oy + 0.06 * cs, 0.18 * cs, 0, Math.PI * 2);
+    ctx.fill();
+    rrPath(ctx, cx - cw / 2, cy + oy + 0.01 * cs, cw, 0.2 * cs, 0.1 * cs);
+    ctx.fill();
+  };
 
-  const top = y + 18;
-  const base = y + h;
-  const drawPts = vals.map((v, i) => ({
-    x: x + (i / (vals.length - 1)) * w,
-    y: base - 4 - v * (base - top - 6),
-  }));
+  const sun = (sx: number, sy: number, r: number, rays: boolean) => {
+    ctx.fillStyle = acc;
+    ctx.beginPath();
+    ctx.arc(sx, sy, r, 0, Math.PI * 2);
+    ctx.fill();
+    if (!rays) return;
+    ctx.strokeStyle = acc;
+    ctx.lineWidth = 0.075 * s;
+    ctx.lineCap = 'round';
+    for (let i = 0; i < 8; i++) {
+      const a = (i * Math.PI) / 4;
+      ctx.beginPath();
+      ctx.moveTo(sx + Math.cos(a) * r * 1.45, sy + Math.sin(a) * r * 1.45);
+      ctx.lineTo(sx + Math.cos(a) * r * 1.95, sy + Math.sin(a) * r * 1.95);
+      ctx.stroke();
+    }
+  };
 
-  ctx.beginPath();
-  drawPts.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
-  ctx.lineTo(x + w, base);
-  ctx.lineTo(x, base);
-  ctx.closePath();
-  ctx.fillStyle = P.accentSoft;
-  ctx.fill();
-
-  ctx.beginPath();
-  drawPts.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
-  ctx.strokeStyle = P.accent;
-  ctx.lineWidth = 1.8;
-  ctx.stroke();
-
-  hairline(ctx, x, base, x + w, P.hair, 1);
+  ctx.save();
+  if (kind === 'sunny') {
+    sun(cx, cy, 0.24 * s, true);
+  } else if (kind === 'partly_cloudy') {
+    sun(cx - 0.17 * s, cy - 0.15 * s, 0.17 * s, true);
+    cloud(0.12 * s, 0.94 * s);
+  } else if (kind === 'cloudy') {
+    cloud(0.02 * s, 1.0 * s);
+  } else if (kind === 'rain') {
+    cloud(-0.09 * s, 0.95 * s);
+    ctx.strokeStyle = acc;
+    ctx.lineWidth = 0.075 * s;
+    ctx.lineCap = 'round';
+    [-0.17, 0.0, 0.17].forEach((ox) => {
+      ctx.beginPath();
+      ctx.moveTo(cx + ox * s + 0.02 * s, cy + 0.25 * s);
+      ctx.lineTo(cx + ox * s - 0.03 * s, cy + 0.42 * s);
+      ctx.stroke();
+    });
+  } else if (kind === 'snow') {
+    cloud(-0.09 * s, 0.95 * s);
+    ctx.fillStyle = acc;
+    [-0.17, 0.0, 0.17].forEach((ox) => {
+      ctx.beginPath();
+      ctx.arc(cx + ox * s, cy + 0.33 * s, 0.045 * s, 0, Math.PI * 2);
+      ctx.fill();
+    });
+  }
+  ctx.restore();
 }
 
-/** 공유 카드 렌더러 (세로형 모바일 중심) */
+/** 공유 카드 렌더러 (모바일 세로 중심) */
 function renderShareCard(
   canvas: HTMLCanvasElement,
   ctx: CanvasRenderingContext2D,
@@ -624,140 +573,188 @@ function renderShareCard(
   const street = theme === 'street';
   const P = street ? ST_PALETTE : ED_PALETTE;
   const compact = format === 'square';
-  const scale = compact ? 1 : format === 'portrait' ? 1.04 : 1.1;
-  const pad = Math.round(compact ? 64 : 76);
+  const scale = compact ? 0.8 : format === 'portrait' ? 1 : 1.04;
+  const pad = Math.round(76 * scale);
   const avail = width - pad * 2;
 
   ctx.textBaseline = 'top';
   ctx.textAlign = 'left';
 
-  // ── 타이포 측정
-  const titleSize = Math.round((compact ? 44 : street ? 60 : 56) * scale);
-  const titleFit = fitFont(ctx, d.title, avail, titleSize, street ? 800 : 700, FONT_DISPLAY, -1.6, 20);
-  const titleH = Math.round(titleFit * 1.04);
+  // ── 타입
+  const brandSize = Math.round(50 * scale);
+  const metaSize = Math.round(25 * scale);
+  const tempSize = Math.round(34 * scale);
+  const iconSize = Math.round(38 * scale);
+  const titleSize = Math.round(98 * scale);
+  const keyLabelSize = Math.round(28 * scale);
+  const keyUnitSize = Math.round(27 * scale);
+  const subLabelSize = Math.round(24 * scale);
+  const subValueSize = Math.round(64 * scale);
+  const subUnitSize = Math.round(25 * scale);
 
-  const heroSize = Math.round((compact ? 112 : street ? 160 : 144) * scale);
-  const heroNumH = Math.round(heroSize * 0.78);
-  setFont(ctx, street ? 800 : 700, heroSize, FONT_DISPLAY, -heroSize * 0.04);
-  const distW = ctx.measureText(d.distance).width;
-  const sideValue = Math.round((compact ? 22 : 29) * scale);
-  const sideRowH = 11 + 8 + Math.round(sideValue * 0.8);
-  const sideH = d.heroRows.length
-    ? d.heroRows.length * sideRowH + (d.heroRows.length - 1) * 12
-    : 0;
-  const heroH = Math.max(12 + 12 + heroNumH + 6, sideH);
+  // ── 제목
+  const titleFit = fitFont(ctx, d.title, avail, titleSize, 800, FONT_KR, -2 * scale, 44);
+  setFont(ctx, 800, titleFit, FONT_KR, -2 * scale);
+  const titleLines =
+    ctx.measureText(d.title).width > avail ? wrapLines(ctx, d.title, avail, 2) : [d.title];
+  const titleLineH = Math.round(titleFit * 1.14);
+  const titleH = Math.max(titleLineH, titleLines.length * titleLineH);
 
-  // ── 지표
-  const cols = d.metrics.length >= 4 ? 2 : Math.max(1, d.metrics.length);
-  const rows = Math.ceil(d.metrics.length / cols);
-  const valueSize = Math.round((compact ? 24 : 32) * scale);
-  const hasNote = d.metrics.some((m) => !!m.note);
-  const cellH = 12 + 9 + Math.round(valueSize * 0.82) + (hasNote ? 16 : 0);
-  const rowGap = Math.round(20 * scale);
-  const metricsH = rows ? rows * cellH + (rows - 1) * rowGap : 0;
+  // ── 핵심 3지표 (거리·시간·페이스)
+  const cols = Math.max(1, d.keyMetrics.length);
+  const keyWeights = cols === 3 ? [1, 1.18, 1] : d.keyMetrics.map(() => 1);
+  const keyWeightSum = keyWeights.reduce((a, b) => a + b, 0);
+  const keyColWs = keyWeights.map((w) => (avail * w) / keyWeightSum);
+  const keyColXs: number[] = [];
+  let keyAcc = pad;
+  keyColWs.forEach((w) => {
+    keyColXs.push(keyAcc);
+    keyAcc += w;
+  });
+  const keyTargets = [
+    Math.round(138 * scale),
+    Math.round(104 * scale),
+    Math.round(126 * scale),
+  ];
+  const keySizes = d.keyMetrics.map((m, i) => {
+    const target = keyTargets[Math.min(i, keyTargets.length - 1)];
+    const unitRoom = m.unit ? Math.round(keyUnitSize * 2.2) : 0;
+    return fitFont(
+      ctx,
+      m.value,
+      keyColWs[i] - Math.round(48 * scale) - unitRoom,
+      target,
+      800,
+      FONT_NUM,
+      -1 * scale,
+      Math.round(52 * scale)
+    );
+  });
+  const keyMax = Math.max(...keySizes, Math.round(60 * scale));
+  const keyLabelH = Math.round(keyLabelSize * 1.5);
+  const keyBlockH = keyLabelH + Math.round(keyMax * 0.9);
 
-  // ── 메모
-  let noteLines: string[] = [];
-  if (d.notes && !compact) {
-    setFont(ctx, 400, 19, FONT_SERIF, 0);
-    noteLines = wrapLines(ctx, d.notes, avail - 2, format === 'story' ? 3 : 2);
-  }
-  const noteH = noteLines.length ? 18 + noteLines.length * 27 : 0;
-
-  const showElev = !!(
-    d.route &&
-    d.route.elev &&
-    d.route.elev.length > 1 &&
-    d.route.eleMax - d.route.eleMin >= 4 &&
-    !compact
+  // ── 보조 3지표 (평균심박·케이던스·러닝화)
+  const subCols = Math.max(1, d.subMetrics.length);
+  const subWeights = subCols === 3 ? [0.82, 0.82, 1.36] : d.subMetrics.map(() => 1);
+  const subWeightSum = subWeights.reduce((a, b) => a + b, 0);
+  const subColWs = subWeights.map((w) => (avail * w) / subWeightSum);
+  const subColXs: number[] = [];
+  let subAcc = pad;
+  subColWs.forEach((w) => {
+    subColXs.push(subAcc);
+    subAcc += w;
+  });
+  const subSizes = d.subMetrics.map((m, i) =>
+    fitFont(
+      ctx,
+      m.value,
+      subColWs[i] - Math.round(18 * scale) - (m.unit ? Math.round(subUnitSize * 1.7) : 0),
+      i === 2 ? Math.round(subValueSize * 0.82) : subValueSize,
+      700,
+      FONT_NUM,
+      -0.5,
+      Math.round(28 * scale)
+    )
   );
-  const elevH = showElev ? 50 : 0;
+  // 한 줄에 다 들어가지 않는 값(러닝화 이름 등)은 두 줄로
+  const subLines: string[][] = d.subMetrics.map((m, i) => {
+    const maxW = subColWs[i] - Math.round(18 * scale);
+    setFont(ctx, 700, subSizes[i], FONT_NUM, -0.5);
+    const parts = m.value.split(' ').filter(Boolean);
+    if (ctx.measureText(m.value).width <= maxW || parts.length < 2) return [m.value];
+    // 단어 경계에서 한 번 끊는다
+    let best = 1;
+    let bestDiff = Infinity;
+    for (let cut = 1; cut < parts.length; cut++) {
+      const l1 = parts.slice(0, cut).join(' ');
+      const l2 = parts.slice(cut).join(' ');
+      const diff = Math.abs(
+        ctx.measureText(l1).width - ctx.measureText(l2).width
+      );
+      const fits = ctx.measureText(l1).width <= maxW && ctx.measureText(l2).width <= maxW;
+      if (fits && diff < bestDiff) {
+        bestDiff = diff;
+        best = cut;
+      }
+    }
+    return [parts.slice(0, best).join(' '), parts.slice(best).join(' ')];
+  });
+  const subTwoLine = subLines.some((l) => l.length > 1);
+  const subMax = Math.max(...subSizes, Math.round(36 * scale));
+  const subRuleGap = Math.round(34 * scale);
+  const subLabelH = Math.round(subLabelSize * 1.5);
+  const subLineH = subSizes.length ? Math.round(Math.min(...subSizes) * 1.06) : 0;
+  const subBlockH =
+    subRuleGap + subLabelH + Math.round(subMax * 0.9) + (subTwoLine ? subLineH : 0);
 
-  const baseGaps = [26, 28, 26, 24, 18, 24, 28, 24, 22].map((g) =>
-    Math.round(g * (compact ? 0.72 : 1))
-  );
-  const captionH = 24;
-  const maxPanelH = d.route
-    ? Math.min(
-        Math.round(avail / MAP_ASPECT),
-        format === 'portrait' ? 640 : format === 'story' ? 760 : 430
-      )
-    : Math.min(Math.round(avail / MAP_ASPECT), 360);
+  // ── 지도 높이 (지도가 카드를 압도하지 않게)
+  const mapTarget = Math.round(avail * (compact ? 0.38 : 0.58));
+  const mapCap =
+    format === 'portrait'
+      ? Math.round(560 * scale)
+      : format === 'story'
+      ? Math.round(620 * scale)
+      : Math.round(410 * scale);
+  let panelH = d.route ? Math.min(mapTarget, mapCap) : Math.round(300 * scale);
 
-  const compute = (panelH: number, gaps: number[]) => {
-    let y = Math.round(pad * 0.66);
+  const headerH = Math.round(brandSize * 1.12);
+  const baseGaps = [22, 26, 40, 42, 34, 30].map((g) => Math.round(g * scale));
+
+  const compute = (panelHeight: number, gaps: number[]) => {
+    let y = Math.round(pad * 0.94);
     const headerTop = y;
-    y += 17;
-    const rule1Y = y;
-    y = rule1Y + 1 + gaps[0];
+    y += headerH;
+    const rule1Y = y + gaps[0];
+    y = rule1Y + 1 + gaps[1];
     const titleTop = y;
     y += titleH;
-    y += gaps[1];
-    const heroTop = y;
-    y += heroH;
     y += gaps[2];
-    const rule2Y = y;
-    y = rule2Y + 1 + gaps[3];
-    const captionTop = y;
-    y += captionH;
+    const keyTop = y;
+    y += keyBlockH;
+    y += gaps[3];
     const panelTop = y;
-    y += panelH;
-    let elevTop = 0;
-    if (showElev) {
-      y += gaps[4];
-      elevTop = y;
-      y += elevH;
-    }
+    y += panelHeight;
+    y += gaps[4];
+    const subTop = y;
+    y += subBlockH;
     y += gaps[5];
-    const rule3Y = y;
-    y = rule3Y + 1 + gaps[6];
-    const metricsTop = y;
-    y += metricsH;
-    let memoTop = 0;
-    if (noteH) {
-      y += gaps[7];
-      memoTop = y;
-      y += noteH;
-    }
-    y += gaps[8];
-    const footerRuleY = y;
-    const footerTextY = footerRuleY + 15;
-    const height = footerTextY + 14 + Math.round(pad * 0.62);
+    const height = y + Math.round(pad * 0.94);
     return {
       headerTop,
       rule1Y,
       titleTop,
-      heroTop,
-      rule2Y,
-      captionTop,
+      keyTop,
       panelTop,
-      elevTop,
-      rule3Y,
-      metricsTop,
-      memoTop,
-      footerRuleY,
-      footerTextY,
-      panelH,
+      subTop,
+      panelH: panelHeight,
       height,
     };
   };
 
   let gaps = [...baseGaps];
-  let panelH = maxPanelH;
   let L = compute(panelH, gaps);
 
   if (L.height > baseH) {
-    const shrink = Math.min(L.height - baseH, Math.max(0, panelH - 220));
-    if (shrink > 0) {
-      panelH -= shrink;
+    const minPanel = Math.round(240 * scale);
+    const shrink = Math.min(L.height - baseH, Math.max(0, panelH - minPanel));
+    panelH -= shrink;
+    L = compute(panelH, gaps);
+    if (L.height > baseH) {
+      const excess = L.height - baseH;
+      const total = gaps.reduce((a, b) => a + b, 0) || 1;
+      gaps = gaps.map((g) => Math.max(Math.round(8 * scale), g - Math.round((excess * g) / total)));
       L = compute(panelH, gaps);
     }
-  }
-  if (L.height < baseH) {
+  } else if (L.height < baseH) {
     const slack = baseH - L.height;
-    const add = Math.floor(slack / gaps.length);
-    if (add > 0) {
-      gaps = gaps.map((g) => g + add);
+    const per = Math.min(Math.floor(slack / gaps.length), Math.round(68 * scale));
+    gaps = gaps.map((g) => g + per);
+    L = compute(panelH, gaps);
+    if (L.height < baseH) {
+      const rest = baseH - L.height;
+      const extra = Math.floor(rest / gaps.length);
+      gaps = gaps.map((g) => g + extra);
       L = compute(panelH, gaps);
     }
   }
@@ -770,206 +767,167 @@ function renderShareCard(
   ctx.fillStyle = P.bg;
   ctx.fillRect(0, 0, width, height);
   if (!street) {
-    const wash = ctx.createLinearGradient(0, 0, width * 0.55, height);
-    wash.addColorStop(0, 'rgba(255,255,255,0.6)');
-    wash.addColorStop(1, 'rgba(233,227,215,0.42)');
+    const wash = ctx.createLinearGradient(0, 0, width * 0.6, height);
+    wash.addColorStop(0, 'rgba(255,255,255,0.62)');
+    wash.addColorStop(1, 'rgba(233,227,215,0.4)');
     ctx.fillStyle = wash;
     ctx.fillRect(0, 0, width, height);
-    grain(ctx, width, height, '#3B3226', 0.05);
+    grain(ctx, width, height, '#3B3226', 0.045);
     ctx.fillStyle = P.accent;
-    ctx.fillRect(0, 0, width, 6);
+    ctx.fillRect(0, 0, width, 7);
   } else {
     ctx.save();
     ctx.strokeStyle = 'rgba(255,255,255,0.028)';
     ctx.lineWidth = 1;
-    for (let gx = pad; gx <= width - pad; gx += 52) {
+    for (let gx = pad; gx <= width - pad; gx += 60) {
       ctx.beginPath();
       ctx.moveTo(gx + 0.5, 0);
       ctx.lineTo(gx + 0.5, height);
-      ctx.stroke();
-    }
-    for (let gy = 0; gy <= height; gy += 52) {
-      ctx.beginPath();
-      ctx.moveTo(0, gy + 0.5);
-      ctx.lineTo(width, gy + 0.5);
       ctx.stroke();
     }
     ctx.restore();
     grain(ctx, width, height, '#FFFFFF', 0.03);
   }
 
-  ctx.textBaseline = 'top';
-  ctx.textAlign = 'left';
+  // ── 헤더 : RuNN.M · 날짜 · 날씨 · 기온
+  const headerCenter = L.headerTop + Math.round(headerH * 0.56);
+  ctx.textBaseline = 'alphabetic';
+  let rightX = width - pad;
 
-  // ── 헤더
-  if (street) {
-    ctx.fillStyle = P.accent;
-    ctx.fillRect(pad, L.headerTop + 2, 9, 9);
-    setFont(ctx, 500, 13, FONT_MONO, 2.4);
+  if (d.temperatureC !== null) {
+    const tempText = `${Math.round(d.temperatureC)}°C`;
+    setFont(ctx, 700, tempSize, FONT_DISPLAY, -0.6 * scale);
     ctx.fillStyle = P.ink;
-    ctx.fillText('RUN LOG', pad + 20, L.headerTop);
-  } else {
-    setFont(ctx, 600, 14, FONT_MONO, 3.4);
-    ctx.fillStyle = P.ink;
-    ctx.fillText('PACEMASTER', pad, L.headerTop);
+    ctx.textAlign = 'right';
+    ctx.fillText(tempText, rightX, headerCenter);
+    rightX -= ctx.measureText(tempText).width + Math.round(14 * scale);
+  }
+  if (d.weather) {
+    drawWeatherIcon(ctx, rightX - iconSize * 0.5, headerCenter - Math.round(metaSize * 0.28), iconSize, d.weather, P);
+    rightX -= iconSize + Math.round(16 * scale);
   }
   if (d.dateMeta) {
-    setFont(ctx, 500, 11, FONT_MONO, 1.4);
-    ctx.fillStyle = P.muted;
+    setFont(ctx, 600, metaSize, FONT_DISPLAY, 0.4 * scale);
+    ctx.fillStyle = P.inkSoft;
     ctx.textAlign = 'right';
-    ctx.fillText(d.dateMeta, width - pad, L.headerTop + 2);
+    ctx.fillText(d.dateMeta, rightX, headerCenter);
     ctx.textAlign = 'left';
   }
-  hairline(ctx, pad, L.rule1Y, width - pad, P.hair, street ? 2 : 1);
-  if (!street) {
-    ctx.fillStyle = P.accent;
-    ctx.fillRect(pad, L.rule1Y - 1, 24, 3);
-  }
+
+  // 워드마크
+  setFont(ctx, 800, brandSize, FONT_DISPLAY, -1.4 * scale);
+  const wm1 = 'RuNN';
+  const wm2 = '.';
+  const wm3 = 'M';
+  ctx.fillStyle = P.ink;
+  ctx.fillText(wm1, pad, headerCenter);
+  const w1 = ctx.measureText(wm1).width;
+  ctx.fillStyle = P.accent;
+  ctx.fillText(wm2, pad + w1, headerCenter);
+  const w2 = ctx.measureText(wm2).width;
+  ctx.fillStyle = P.ink;
+  ctx.fillText(wm3, pad + w1 + w2, headerCenter);
+
+  // 헤어라인
+  hairline(ctx, pad, L.rule1Y, width - pad, P.hair, 1);
+  ctx.fillStyle = P.accent;
+  ctx.fillRect(pad, L.rule1Y - 1, Math.round(64 * scale), Math.round(4 * scale));
 
   // ── 제목
-  setFont(ctx, street ? 800 : 700, titleFit, FONT_DISPLAY, -1.6);
+  setFont(ctx, 800, titleFit, FONT_KR, -2 * scale);
   ctx.fillStyle = P.ink;
-  ctx.fillText(d.title, pad, L.titleTop);
+  ctx.textBaseline = 'alphabetic';
+  const titleBase = L.titleTop + Math.round(titleLineH * 0.78);
+  titleLines.forEach((ln, i) =>
+    ctx.fillText(ln, pad, titleBase + i * titleLineH)
+  );
 
-  // ── 거리 히어로
-  setFont(ctx, 500, 10, FONT_MONO, street ? 4 : 3);
-  ctx.fillStyle = P.muted;
-  ctx.fillText('DISTANCE', pad, L.heroTop);
-
-  const heroNumTop = L.heroTop + 24;
-  setFont(ctx, street ? 800 : 700, heroSize, FONT_DISPLAY, -heroSize * 0.04);
-  ctx.fillStyle = P.ink;
-  ctx.fillText(d.distance, pad, heroNumTop);
-  const unitSize = Math.round((compact ? 22 : 28) * scale);
-  setFont(ctx, street ? 700 : 500, unitSize, street ? FONT_DISPLAY : FONT_SANS, 0);
-  ctx.fillStyle = street ? P.accent : P.muted;
-  ctx.fillText(street ? 'KM' : 'km', pad + distW + 12, heroNumTop + heroNumH - Math.round(unitSize * 0.72));
-
-  if (street) {
-    ctx.fillStyle = P.accent;
-    ctx.fillRect(pad, heroNumTop + heroNumH + 6, Math.round(74 * scale), 5);
-  }
-
-  // ── 우측 지표 (시간·페이스)
-  let sy = L.heroTop;
-  d.heroRows.forEach((r, i) => {
-    setFont(ctx, 500, 9.5, FONT_MONO, 2.4);
+  // ── 거리 · 시간 · 페이스
+  const keyBase = L.keyTop + keyLabelH + Math.round(keyMax * 0.79);
+  const keyDivH = Math.round(keyBlockH * 0.94);
+  d.keyMetrics.forEach((m, i) => {
+    const cx = keyColXs[i] + keyColWs[i] / 2;
+    setFont(ctx, 600, keyLabelSize, FONT_KR, 0.3 * scale);
     ctx.fillStyle = P.muted;
-    ctx.textAlign = 'right';
-    ctx.fillText(r.labelEn, width - pad, sy);
-    setFont(ctx, 700, sideValue, FONT_DISPLAY, -0.5);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'top';
+    ctx.fillText(m.label, cx, L.keyTop);
+
+    setFont(ctx, 800, keySizes[i], FONT_NUM, -1 * scale);
+    const vw = ctx.measureText(m.value).width;
+    setFont(ctx, 600, keyUnitSize, FONT_KR, 0);
+    const uw = m.unit ? ctx.measureText(m.unit).width : 0;
+    const gap = m.unit ? Math.round(9 * scale) : 0;
+    const startX = cx - (vw + gap + uw) / 2;
+
+    setFont(ctx, 800, keySizes[i], FONT_NUM, -1 * scale);
     ctx.fillStyle = P.ink;
-    ctx.fillText(r.value, width - pad, sy + 14);
     ctx.textAlign = 'left';
-    if (street && i < d.heroRows.length - 1) {
-      hairline(ctx, width - pad - 200, sy + sideRowH - 4, width - pad, P.hair, 1);
+    ctx.textBaseline = 'alphabetic';
+    ctx.fillText(m.value, startX, keyBase);
+    if (m.unit) {
+      setFont(ctx, 600, keyUnitSize, FONT_KR, 0);
+      ctx.fillStyle = P.muted;
+      ctx.fillText(m.unit, startX + vw + gap, keyBase);
     }
-    sy += sideRowH + 12;
-  });
 
-  hairline(ctx, pad, L.rule2Y, width - pad, P.hair, 1);
-
-  // ── 코스 캡션
-  const captionTop = L.captionTop;
-  setFont(ctx, 600, 10, FONT_MONO, 2.8);
-  ctx.fillStyle = street ? P.accent : P.inkSoft;
-  ctx.fillText('COURSE MAP', pad, captionTop);
-  if (d.route) {
-    const rightMeta = d.route.points
-      ? `GPX · ${d.route.distanceKm.toFixed(2)} km`
-      : `${d.route.distanceKm.toFixed(2)} km`;
-    setFont(ctx, 500, 9.5, FONT_MONO, 1.2);
-    ctx.fillStyle = P.muted;
-    ctx.textAlign = 'right';
-    ctx.fillText(rightMeta, width - pad, captionTop + 1);
-    ctx.textAlign = 'left';
-  }
-  hairline(ctx, pad, captionTop + 17, width - pad, P.hair, 1);
-  ctx.fillStyle = P.accent;
-  ctx.fillRect(pad, captionTop + 16, 16, 3);
-
-  // ── 코스 맵
-  drawMapPanel(ctx, pad, L.panelTop, avail, L.panelH, d.route, P, mapImg);
-
-  // ── 고도
-  if (showElev && d.route && L.elevTop) {
-    drawElevation(ctx, pad, L.elevTop, avail, elevH, d.route, P);
-  }
-
-  // ── 지표 그리드
-  hairline(ctx, pad, L.rule3Y, width - pad, P.hair, 1);
-  if (rows) {
-    const colW = avail / cols;
-    for (let c = 1; c < cols; c++) {
+    if (i < d.keyMetrics.length - 1) {
       ctx.save();
       ctx.strokeStyle = P.hair;
       ctx.lineWidth = 1;
+      const dx = keyColXs[i + 1] + 0.5;
       ctx.beginPath();
-      ctx.moveTo(pad + colW * c + 0.5, L.metricsTop - 2);
-      ctx.lineTo(pad + colW * c + 0.5, L.metricsTop + metricsH - 2);
+      ctx.moveTo(dx, L.keyTop + Math.round(keyLabelH * 0.15));
+      ctx.lineTo(dx, L.keyTop + keyDivH);
       ctx.stroke();
       ctx.restore();
     }
-    d.metrics.forEach((m, i) => {
-      const col = i % cols;
-      const row = Math.floor(i / cols);
-      const cx = pad + col * colW + (col > 0 ? 24 : 0);
-      const cy = L.metricsTop + row * (cellH + rowGap);
-      const maxW = colW - (col > 0 ? 48 : 28);
-
-      setFont(ctx, 500, 9.5, FONT_MONO, 2.2);
-      ctx.fillStyle = P.muted;
-      ctx.fillText(m.labelEn, cx, cy);
-
-      const vSize = fitFont(
-        ctx,
-        m.value,
-        m.unit ? maxW - 42 : maxW,
-        valueSize,
-        700,
-        FONT_DISPLAY,
-        -0.5,
-        12
-      );
-      setFont(ctx, 700, vSize, FONT_DISPLAY, -0.5);
-      const vw = ctx.measureText(m.value).width;
-      ctx.fillStyle = P.ink;
-      ctx.fillText(m.value, cx, cy + 21);
-
-      if (m.unit) {
-        setFont(ctx, 500, 12, FONT_SANS, 0);
-        ctx.fillStyle = P.muted;
-        ctx.fillText(m.unit, cx + vw + 6, cy + 21 + Math.round(vSize * 0.8 - 12 * 0.72));
-      }
-      if (m.note) {
-        setFont(ctx, 500, 9.5, FONT_MONO, 1);
-        ctx.fillStyle = P.muted;
-        ctx.fillText(m.note, cx, cy + 21 + Math.round(vSize * 0.82) + 4);
-      }
-    });
-  }
-
-  // ── 메모
-  if (noteH && L.memoTop) {
-    setFont(ctx, 500, 9.5, FONT_MONO, 2.8);
-    ctx.fillStyle = street ? P.accent : P.inkSoft;
-    ctx.fillText('MEMO', pad, L.memoTop);
-    hairline(ctx, pad, L.memoTop + 16, width - pad, P.hair, 1);
-    setFont(ctx, 400, 18, street ? FONT_SANS : FONT_SERIF, 0);
-    ctx.fillStyle = street ? P.inkSoft : P.inkSoft;
-    noteLines.forEach((ln, i) => ctx.fillText(ln, pad, L.memoTop + 28 + i * 27));
-  }
-
-  // ── 푸터
-  hairline(ctx, pad, L.footerRuleY, width - pad, P.hair, 1);
-  setFont(ctx, 600, 11, FONT_MONO, street ? 2.4 : 2.6);
-  ctx.fillStyle = street ? P.muted : P.ink;
-  ctx.fillText(street ? 'PACEMASTER ATHLETIC DEPT.' : 'PACEMASTER', pad, L.footerTextY);
-  setFont(ctx, 500, 9.5, FONT_MONO, 1.4);
-  ctx.fillStyle = P.dark ? '#5C6168' : P.muted;
-  ctx.textAlign = 'right';
-  ctx.fillText(street ? '2026' : 'RUN LOG', width - pad, L.footerTextY + 1);
+  });
   ctx.textAlign = 'left';
+  ctx.textBaseline = 'top';
+
+  // ── 지도
+  drawMapPanel(ctx, pad, L.panelTop, avail, L.panelH, d.route, scale, P, mapImg);
+
+  // ── 평균심박 · 케이던스 · 러닝화
+  hairline(ctx, pad, L.subTop, width - pad, P.hair, 1);
+  const subLabelTop = L.subTop + subRuleGap;
+  const subBase = subLabelTop + subLabelH + Math.round(subMax * 0.79);
+  d.subMetrics.forEach((m, i) => {
+    const cx = subColXs[i] + subColWs[i] / 2;
+    setFont(ctx, 600, subLabelSize, FONT_KR, 0.3 * scale);
+    ctx.fillStyle = P.muted;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'top';
+    ctx.fillText(m.label, cx, subLabelTop);
+
+    const lines = subLines[i];
+    setFont(ctx, 700, subSizes[i], FONT_NUM, -0.5);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'alphabetic';
+    ctx.fillStyle = P.ink;
+    if (lines.length > 1) {
+      lines.forEach((ln, li) => ctx.fillText(ln, cx, subBase + li * subLineH));
+    } else {
+      const vw = ctx.measureText(m.value).width;
+      setFont(ctx, 600, subUnitSize, FONT_KR, 0);
+      const uw = m.unit ? ctx.measureText(m.unit).width : 0;
+      const gap = m.unit ? Math.round(7 * scale) : 0;
+      const startX = cx - (vw + gap + uw) / 2;
+
+      setFont(ctx, 700, subSizes[i], FONT_NUM, -0.5);
+      ctx.textAlign = 'left';
+      ctx.fillStyle = P.ink;
+      ctx.fillText(m.value, startX, subBase);
+      if (m.unit) {
+        setFont(ctx, 600, subUnitSize, FONT_KR, 0);
+        ctx.fillStyle = P.muted;
+        ctx.fillText(m.unit, startX + vw + gap, subBase);
+      }
+    }
+  });
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'top';
 }
 
 interface TrainingShareModalProps {
@@ -998,7 +956,34 @@ export const TrainingShareModal: React.FC<TrainingShareModalProps> = ({
   const [previewDataUrl, setPreviewDataUrl] = useState<string>('');
   const [shareSupported, setShareSupported] = useState(false);
 
-  const hasLaps = !!(session.laps && session.laps.length > 0);
+  // 날씨 · 기온 (공유 카드 헤더) — 세션에 저장된 값을 불러오고, 고르면 세션에 저장
+  const [weather, setWeather] = useState<TrainingWeather | null>(
+    session.weather ?? null
+  );
+  const [temperature, setTemperature] = useState<string>(
+    typeof session.temperatureC === 'number' ? String(session.temperatureC) : ''
+  );
+  const [weatherMsg, setWeatherMsg] = useState('');
+
+  const saveWeather = async (
+    nextWeather: TrainingWeather | null,
+    nextTemp: string
+  ) => {
+    const parsedTemp = nextTemp.trim() === '' ? null : Number(nextTemp);
+    const temperatureC =
+      parsedTemp !== null && Number.isFinite(parsedTemp) ? Math.round(parsedTemp) : undefined;
+    setWeather(nextWeather);
+    setTemperature(temperatureC === undefined ? '' : String(temperatureC));
+    if (onUpdateSession) {
+      try {
+        await onUpdateSession({ weather: nextWeather ?? undefined, temperatureC });
+        setWeatherMsg('세션에 저장했습니다.');
+      } catch {
+        setWeatherMsg('이 화면에는 반영했지만 저장은 실패했습니다.');
+      }
+      setTimeout(() => setWeatherMsg(''), 2400);
+    }
+  };
 
   // GPS 코스 (GPX) — 세션에 저장된 경로를 불러오고, 새 파일을 붙일 수 있다
   const [routeData, setRouteData] = useState<{
@@ -1042,16 +1027,11 @@ export const TrainingShareModal: React.FC<TrainingShareModalProps> = ({
       .trim() || session.title;
   }, [session.title]);
 
-  // Metric Selection Toggles
+  // 보조 지표 선택 (거리·시간·페이스는 카드의 핵심이라 항상 포함)
   const [selectedMetrics, setSelectedMetrics] = useState({
-    time: true, // 훈련 소요 시간
-    pace: true, // 평균 페이스
-    hr: true, // 평균 / 최고 심박수
+    hr: true, // 평균심박
     cadence: true, // 케이던스
     shoe: !!session.shoeName, // 착용 러닝화
-    calories: false, // 소모 칼로리
-    date: true, // 날짜 표시
-    notes: !!session.notes, // 훈련 메모
   });
 
   const toggleMetric = (key: keyof typeof selectedMetrics) => {
@@ -1129,6 +1109,19 @@ export const TrainingShareModal: React.FC<TrainingShareModalProps> = ({
     },
   };
 
+  // 카드 헤더 날씨 선택지
+  const WEATHER_OPTIONS: {
+    key: TrainingWeather;
+    label: string;
+    Icon: React.ComponentType<{ className?: string }>;
+  }[] = [
+    { key: 'sunny', label: '맑음', Icon: Sun },
+    { key: 'partly_cloudy', label: '구름조금', Icon: CloudSun },
+    { key: 'cloudy', label: '흐림', Icon: Cloud },
+    { key: 'rain', label: '비', Icon: CloudRain },
+    { key: 'snow', label: '눈', Icon: CloudSnow },
+  ];
+
   // Cadence estimate from average pace (kept in sync with the text summary)
   const cadenceSpm = useMemo(() => {
     const paceParts = session.avgPace.split("'");
@@ -1140,14 +1133,6 @@ export const TrainingShareModal: React.FC<TrainingShareModalProps> = ({
 
   const cadenceLabel = `${cadenceSpm} spm`;
 
-  const paceToSec = (p: string): number => {
-    const m = /(\d+)\s*['’]\s*(\d+)/.exec(p || '');
-    if (m) return parseInt(m[1], 10) * 60 + parseInt(m[2], 10);
-    const alt = /^(\d+):(\d+)$/.exec(p || '');
-    if (alt) return parseInt(alt[1], 10) * 60 + parseInt(alt[2], 10);
-    return 0;
-  };
-
   const buildCardData = (): ShareCardData => {
     const weekdayNames = ['일', '월', '화', '수', '목', '금', '토'];
     const [yy, mm, dd] = session.date.split('-').map((v) => parseInt(v, 10));
@@ -1155,14 +1140,6 @@ export const TrainingShareModal: React.FC<TrainingShareModalProps> = ({
     const weekday = !isNaN(yy) && !isNaN(mm) && !isNaN(dd)
       ? weekdayNames[new Date(yy, mm - 1, dd).getDay()]
       : '';
-
-    // 가장 빠른 랩 한 줄만 (상세 스플릿은 카드에서 제외)
-    const allLaps = (session.laps || []).filter((l) => (l.distanceKm ?? 1) >= 0.2);
-    const best = allLaps.reduce<{ lap: string; pace: string; sec: number } | null>((acc, l) => {
-      const s = paceToSec(l.avgPace);
-      if (s <= 0) return acc;
-      return !acc || s < acc.sec ? { lap: String(l.lap), pace: l.avgPace, sec: s } : acc;
-    }, null);
 
     // ── GPS 코스 (경로 → 패널 정규화 좌표)
     let route: ShareRouteData | undefined;
@@ -1242,73 +1219,46 @@ export const TrainingShareModal: React.FC<TrainingShareModalProps> = ({
       };
     }
 
-    const metrics: ShareMetricData[] = [];
+    // ── 거리 · 시간 · 페이스 (카드의 핵심 3지표)
+    const keyMetrics: ShareStat[] = [
+      { label: '거리', value: session.totalDistanceKm.toFixed(2), unit: 'km' },
+      { label: '시간', value: session.totalTime, unit: '' },
+      {
+        label: '페이스',
+        value: session.avgPace.replace(/\s*\/\s*km$/i, ''), 
+        unit: '/km',
+      },
+    ];
+
+    // ── 평균심박 · 케이던스 · 러닝화 (보조 3지표)
+    const subMetrics: ShareStat[] = [];
     if (selectedMetrics.hr) {
-      metrics.push({
-        key: 'hr',
-        label: '심박',
-        labelEn: 'HEART RATE',
-        value: `${session.avgHr}`,
-        unit: 'bpm',
-        note: `MAX ${session.maxHr}`,
-      });
+      subMetrics.push({ label: '평균심박', value: `${session.avgHr}`, unit: 'bpm' });
     }
     if (selectedMetrics.cadence) {
-      metrics.push({
-        key: 'cadence',
-        label: '케이던스',
-        labelEn: 'CADENCE',
-        value: `${cadenceSpm}`,
-        unit: 'spm',
-      });
+      subMetrics.push({ label: '케이던스', value: `${cadenceSpm}`, unit: 'spm' });
     }
     if (selectedMetrics.shoe && session.shoeName) {
-      metrics.push({
-        key: 'shoe',
-        label: '러닝화',
-        labelEn: 'ROTATION',
-        value: session.shoeName,
-        unit: '',
-      });
-    }
-    if (selectedMetrics.calories) {
-      metrics.push({
-        key: 'calories',
-        label: '칼로리',
-        labelEn: 'ENERGY',
-        value: `${Math.round(session.totalDistanceKm * 64)}`,
-        unit: 'kcal',
-      });
-    }
-    if (best) {
-      metrics.push({
-        key: 'bestlap',
-        label: '최고 랩',
-        labelEn: 'BEST LAP',
-        value: best.pace,
-        unit: '',
-        note: `L${best.lap}`,
-      });
+      // 카드에는 모델명만 (브랜드 앞말·대회 꼬리표는 뺀다)
+      const shoeRaw = session.shoeName.replace(/\s*\([^)]*\)\s*$/, '').trim();
+      const shoeTokens = shoeRaw.split(/\s+/).filter(Boolean);
+      const shoeShort =
+        shoeTokens.length > 3 ? shoeTokens.slice(shoeTokens.length - 3).join(' ') : shoeRaw;
+      subMetrics.push({ label: '러닝화', value: shoeShort, unit: '' });
     }
 
-    const heroRows: { labelEn: string; value: string }[] = [];
-    if (selectedMetrics.time) heroRows.push({ labelEn: 'TOTAL TIME', value: session.totalTime });
-    if (selectedMetrics.pace) heroRows.push({ labelEn: 'AVG PACE', value: `${session.avgPace}/km` });
+    const temperatureC =
+      temperature.trim() !== '' && Number.isFinite(Number(temperature))
+        ? Math.round(Number(temperature))
+        : null;
 
     return {
       title: cleanTitle,
-      dateMeta: selectedMetrics.date ? `${dateDot} ${weekday}` : '',
-      distance: session.totalDistanceKm.toFixed(2),
-      time: session.totalTime,
-      pace: session.avgPace,
-      avgHr: session.avgHr,
-      maxHr: session.maxHr,
-      cadence: cadenceLabel,
-      shoe: session.shoeName || '',
-      calories: `${Math.round(session.totalDistanceKm * 64)} kcal`,
-      notes: selectedMetrics.notes && session.notes ? session.notes : '',
-      heroRows,
-      metrics,
+      dateMeta: `${dateDot} ${weekday}`.trim(),
+      weather,
+      temperatureC,
+      keyMetrics,
+      subMetrics,
       route,
     };
   };
@@ -1354,7 +1304,7 @@ export const TrainingShareModal: React.FC<TrainingShareModalProps> = ({
   // Render on mount and state changes
   useEffect(() => {
     renderCard();
-  }, [theme, format, session, selectedMetrics, cleanTitle, routeData, mapImg]);
+  }, [theme, format, session, selectedMetrics, cleanTitle, routeData, mapImg, weather, temperature]);
 
   // Handle Download PNG
   const handleDownload = () => {
@@ -1363,7 +1313,7 @@ export const TrainingShareModal: React.FC<TrainingShareModalProps> = ({
 
     const link = document.createElement('a');
     const safeTitle = cleanTitle.replace(/[^a-zA-Z0-9가-힣]/g, '_');
-    link.download = `${session.date}_${safeTitle}_PaceMaster.png`;
+    link.download = `${session.date}_${safeTitle}_RuNN.M.png`;
     link.href = canvas.toDataURL('image/png', 1.0);
     link.click();
   };
@@ -1436,25 +1386,21 @@ export const TrainingShareModal: React.FC<TrainingShareModalProps> = ({
 
   // Copy Summary Text to Clipboard
   const handleCopyText = async () => {
-    const lapsSummary = '';
-
     const parts = [
       `🏃‍♂️ [PaceMaster : Go FASTER]`,
       `🏷️ 훈련: ${cleanTitle}`,
-      selectedMetrics.date ? `📅 날짜: ${session.date}` : '',
+      `📅 날짜: ${session.date}`,
       `📍 거리: ${session.totalDistanceKm} km`,
-      selectedMetrics.time ? `⏱️ 소요 시간: ${session.totalTime}` : '',
-      selectedMetrics.pace ? `⚡ 평균 페이스: ${session.avgPace} /km` : '',
+      `⏱️ 소요 시간: ${session.totalTime}`,
+      `⚡ 평균 페이스: ${session.avgPace} /km`,
       selectedMetrics.hr ? `❤️ 평균/최고 심박: ${session.avgHr} / ${session.maxHr} bpm` : '',
       selectedMetrics.cadence ? `케이던스: ${cadenceLabel}（추정）` : '',
       selectedMetrics.shoe && session.shoeName ? `👟 착용 러닝화: ${session.shoeName}` : '',
-      selectedMetrics.calories
-        ? `🔥 소모 열량: ${Math.round(session.totalDistanceKm * 64)} kcal`
-        : '',
-      lapsSummary,
-      selectedMetrics.notes && session.notes ? `📝 메모: ${session.notes}` : '',
+      weather ? `☁️ 날씨: ${WEATHER_OPTIONS.find((w) => w.key === weather)?.label ?? ''}${
+        temperature ? ` ${temperature}°C` : ''
+      }` : '',
       `PaceMaster Club`,
-      `#PaceMaster #GoFASTER #PaceMaster #러닝 #마라톤`,
+      `#PaceMaster #GoFASTER #러닝 #마라톤`,
     ].filter(Boolean);
 
     const text = parts.join('\n');
@@ -1651,7 +1597,7 @@ export const TrainingShareModal: React.FC<TrainingShareModalProps> = ({
                   </span>
                   <span className="text-[10px] px-2 py-0.5 rounded-full bg-rose-100 dark:bg-rose-950 text-rose-900 dark:text-rose-300 border border-rose-300 dark:border-rose-800 font-bold whitespace-nowrap">
                     {routeData.route
-                      ? `코스 ${(routeData.meta?.distanceKm ?? session.totalDistanceKm).toFixed(2)}km · ${routeData.route.length}점`
+                      ? `코스 ${(routeData.meta?.distanceKm ?? session.totalDistanceKm).toFixed(2)}km · ${Math.round(routeData.route.length / 2)}점`
                       : '미연결'}
                   </span>
                 </label>
@@ -1710,55 +1656,72 @@ export const TrainingShareModal: React.FC<TrainingShareModalProps> = ({
                 )}
               </div>
 
-              {/* 4. Included Metrics Toggle Selection */}
+              {/* 4. 날씨 · 기온 (카드 헤더) */}
+              <div className="p-3 rounded-xl bg-stone-50 dark:bg-stone-850 border border-stone-200 dark:border-stone-750">
+                <label className="block text-xs font-bold text-stone-800 dark:text-stone-200 mb-1.5 flex items-center justify-between gap-2">
+                  <span className="flex items-center gap-1.5">
+                    <Thermometer className="w-3.5 h-3.5 text-sky-700 dark:text-sky-400" />
+                    <span>4️⃣ 카드 헤더 날씨 · 기온</span>
+                  </span>
+                  <span className="text-[10px] font-normal text-stone-500 dark:text-stone-400">
+                    {weatherMsg || '비우면 표시 안 함'}
+                  </span>
+                </label>
+                <div className="grid grid-cols-5 gap-1.5">
+                  {WEATHER_OPTIONS.map((opt) => {
+                    const IconComp = opt.Icon;
+                    const active = weather === opt.key;
+                    return (
+                      <button
+                        key={opt.key}
+                        type="button"
+                        onClick={() => saveWeather(active ? null : opt.key, temperature)}
+                        className={`py-2 rounded-xl border flex flex-col items-center gap-1 transition-all cursor-pointer ${
+                          active
+                            ? 'bg-sky-50 dark:bg-sky-950/60 text-sky-900 dark:text-sky-200 border-sky-400 dark:border-sky-700 font-bold'
+                            : 'bg-white dark:bg-stone-800 text-stone-600 dark:text-stone-300 border-stone-200 dark:border-stone-700 hover:border-stone-300'
+                        }`}
+                      >
+                        <IconComp className="w-4 h-4" />
+                        <span className="text-[10px] leading-none">{opt.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+                <div className="mt-2 flex items-center gap-2">
+                  <span className="text-xs text-stone-600 dark:text-stone-300">기온</span>
+                  <input
+                    type="number"
+                    inputMode="numeric"
+                    value={temperature}
+                    onChange={(e) => setTemperature(e.target.value)}
+                    onBlur={() => saveWeather(weather, temperature)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') saveWeather(weather, temperature);
+                    }}
+                    placeholder="7"
+                    className="w-20 px-2 py-1.5 rounded-lg border border-stone-300 dark:border-stone-600 bg-white dark:bg-stone-800 text-sm font-bold text-stone-900 dark:text-white"
+                  />
+                  <span className="text-xs text-stone-500 dark:text-stone-400">°C</span>
+                  {(weather || temperature) && (
+                    <button
+                      type="button"
+                      onClick={() => saveWeather(null, '')}
+                      className="ml-auto text-[11px] text-stone-500 dark:text-stone-400 hover:text-stone-800 dark:hover:text-stone-100 underline cursor-pointer"
+                    >
+                      지우기
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {/* 5. 보조 지표 선택 (거리·시간·페이스는 항상 포함) */}
               <div>
                 <label className="block text-xs font-semibold text-stone-700 dark:text-stone-300 mb-1.5 flex items-center gap-1.5">
                   <Sliders className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" />
-                  <span>4️⃣ 카드에 포함할 훈련 데이터 선택</span>
+                  <span>5️⃣ 아래쪽 보조 지표 선택</span>
                 </label>
                 <div className="grid grid-cols-2 gap-1.5">
-                  {/* Time Toggle */}
-                  <button
-                    type="button"
-                    onClick={() => toggleMetric('time')}
-                    className={`p-2 rounded-xl border text-xs text-left flex items-center justify-between cursor-pointer transition-colors ${
-                      selectedMetrics.time
-                        ? 'bg-emerald-50 dark:bg-emerald-950/70 text-emerald-950 dark:text-emerald-300 border-emerald-400 dark:border-emerald-700 font-bold'
-                        : 'bg-white dark:bg-stone-800 text-stone-600 dark:text-stone-300 border-stone-200 dark:border-stone-700 hover:border-stone-300 dark:hover:border-stone-600'
-                    }`}
-                  >
-                    <div className="flex items-center gap-1.5">
-                      <Timer className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" />
-                      <span>소요 시간</span>
-                    </div>
-                    {selectedMetrics.time ? (
-                      <CheckSquare className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" />
-                    ) : (
-                      <Square className="w-3.5 h-3.5 text-stone-400" />
-                    )}
-                  </button>
-
-                  {/* Pace Toggle */}
-                  <button
-                    type="button"
-                    onClick={() => toggleMetric('pace')}
-                    className={`p-2 rounded-xl border text-xs text-left flex items-center justify-between cursor-pointer transition-colors ${
-                      selectedMetrics.pace
-                        ? 'bg-emerald-50 dark:bg-emerald-950/70 text-emerald-950 dark:text-emerald-300 border-emerald-400 dark:border-emerald-700 font-bold'
-                        : 'bg-white dark:bg-stone-800 text-stone-600 dark:text-stone-300 border-stone-200 dark:border-stone-700 hover:border-stone-300 dark:hover:border-stone-600'
-                    }`}
-                  >
-                    <div className="flex items-center gap-1.5">
-                      <Zap className="w-3.5 h-3.5 text-rose-800 dark:text-rose-400" />
-                      <span>평균 페이스</span>
-                    </div>
-                    {selectedMetrics.pace ? (
-                      <CheckSquare className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" />
-                    ) : (
-                      <Square className="w-3.5 h-3.5 text-stone-400" />
-                    )}
-                  </button>
-
                   {/* Heart Rate Toggle */}
                   <button
                     type="button"
@@ -1771,7 +1734,7 @@ export const TrainingShareModal: React.FC<TrainingShareModalProps> = ({
                   >
                     <div className="flex items-center gap-1.5">
                       <Heart className="w-3.5 h-3.5 text-rose-700 dark:text-rose-400" />
-                      <span>심박수 (평균/최대)</span>
+                      <span>평균심박</span>
                     </div>
                     {selectedMetrics.hr ? (
                       <CheckSquare className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" />
@@ -1792,30 +1755,9 @@ export const TrainingShareModal: React.FC<TrainingShareModalProps> = ({
                   >
                     <div className="flex items-center gap-1.5">
                       <Footprints className="w-3.5 h-3.5 text-amber-700 dark:text-amber-400" />
-                      <span>평균 케이던스</span>
+                      <span>케이던스</span>
                     </div>
                     {selectedMetrics.cadence ? (
-                      <CheckSquare className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" />
-                    ) : (
-                      <Square className="w-3.5 h-3.5 text-stone-400" />
-                    )}
-                  </button>
-
-                  {/* Calories Toggle */}
-                  <button
-                    type="button"
-                    onClick={() => toggleMetric('calories')}
-                    className={`p-2 rounded-xl border text-xs text-left flex items-center justify-between cursor-pointer transition-colors ${
-                      selectedMetrics.calories
-                        ? 'bg-emerald-50 dark:bg-emerald-950/70 text-emerald-950 dark:text-emerald-300 border-emerald-400 dark:border-emerald-700 font-bold'
-                        : 'bg-white dark:bg-stone-800 text-stone-600 dark:text-stone-300 border-stone-200 dark:border-stone-700 hover:border-stone-300 dark:hover:border-stone-600'
-                    }`}
-                  >
-                    <div className="flex items-center gap-1.5">
-                      <Flame className="w-3.5 h-3.5 text-orange-600 dark:text-orange-400" />
-                      <span>소모 칼로리</span>
-                    </div>
-                    {selectedMetrics.calories ? (
                       <CheckSquare className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" />
                     ) : (
                       <Square className="w-3.5 h-3.5 text-stone-400" />
@@ -1844,51 +1786,10 @@ export const TrainingShareModal: React.FC<TrainingShareModalProps> = ({
                       )}
                     </button>
                   )}
-
-                  {/* Date Toggle */}
-                  <button
-                    type="button"
-                    onClick={() => toggleMetric('date')}
-                    className={`p-2 rounded-xl border text-xs text-left flex items-center justify-between cursor-pointer transition-colors ${
-                      selectedMetrics.date
-                        ? 'bg-emerald-50 dark:bg-emerald-950/70 text-emerald-950 dark:text-emerald-300 border-emerald-400 dark:border-emerald-700 font-bold'
-                        : 'bg-white dark:bg-stone-800 text-stone-600 dark:text-stone-300 border-stone-200 dark:border-stone-700 hover:border-stone-300 dark:hover:border-stone-600'
-                    }`}
-                  >
-                    <div className="flex items-center gap-1.5">
-                      <Calendar className="w-3.5 h-3.5 text-rose-800 dark:text-rose-400" />
-                      <span>훈련 날짜</span>
-                    </div>
-                    {selectedMetrics.date ? (
-                      <CheckSquare className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" />
-                    ) : (
-                      <Square className="w-3.5 h-3.5 text-stone-400" />
-                    )}
-                  </button>
-
-                  {/* Notes Toggle (if notes available) */}
-                  {session.notes && (
-                    <button
-                      type="button"
-                      onClick={() => toggleMetric('notes')}
-                      className={`p-2 rounded-xl border text-xs text-left flex items-center justify-between cursor-pointer transition-colors ${
-                        selectedMetrics.notes
-                          ? 'bg-emerald-50 dark:bg-emerald-950/70 text-emerald-950 dark:text-emerald-300 border-emerald-400 dark:border-emerald-700 font-bold'
-                          : 'bg-white dark:bg-stone-800 text-stone-600 dark:text-stone-300 border-stone-200 dark:border-stone-700 hover:border-stone-300 dark:hover:border-stone-600'
-                      }`}
-                    >
-                      <div className="flex items-center gap-1.5">
-                        <FileText className="w-3.5 h-3.5 text-stone-600 dark:text-stone-400" />
-                        <span>훈련 메모/코멘트</span>
-                      </div>
-                      {selectedMetrics.notes ? (
-                        <CheckSquare className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" />
-                      ) : (
-                        <Square className="w-3.5 h-3.5 text-stone-400" />
-                      )}
-                    </button>
-                  )}
                 </div>
+                <p className="text-[10px] text-stone-500 dark:text-stone-400 mt-1.5">
+                  거리 · 시간 · 페이스는 카드 상단에 항상 들어갑니다.
+                </p>
               </div>
             </div>
 
