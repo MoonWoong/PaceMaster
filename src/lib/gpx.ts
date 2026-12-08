@@ -1,0 +1,288 @@
+/**
+ * GPX 코스 처리 유틸리티
+ *
+ * · parseGpx     : Garmin 등에서 내보낸 .gpx 텍스트를 좌표 배열로 파싱
+ * · resampleRoute: 지도/카드에 그리기 좋게 등간격으로 다운샘플링 (기본 160점)
+ * · buildRouteMap: 실제 지도 타일(OpenStreetMap)을 받아 그레이스케일 맵 이미지를 생성
+ *
+ * 지도 이미지는 data URL 로 저장되므로 공유 카드 Canvas 캡처(CORS taint) 문제가 없다.
+ */
+
+export interface ParsedGpx {
+  name?: string;
+  points: [number, number][]; // [lat, lng]
+  elevation: number[];
+  distanceKm: number;
+  elevationGainM: number;
+  minElevM: number;
+  maxElevM: number;
+}
+
+export interface RouteMapImage {
+  dataUrl: string;
+  /** 캔버스 가장자리의 위경도 : [minLat, minLon, maxLat, maxLon] */
+  bbox: [number, number, number, number];
+  attribution: string;
+}
+
+const EARTH_R = 6371000;
+
+function toRad(v: number): number {
+  return (v * Math.PI) / 180;
+}
+
+export function haversineM(
+  a: [number, number],
+  b: [number, number]
+): number {
+  const dLat = toRad(b[0] - a[0]);
+  const dLon = toRad(b[1] - a[1]);
+  const h =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(a[0])) * Math.cos(toRad(b[0])) * Math.sin(dLon / 2) ** 2;
+  return 2 * EARTH_R * Math.asin(Math.sqrt(h));
+}
+
+export function pathDistanceM(points: [number, number][]): number {
+  let total = 0;
+  for (let i = 1; i < points.length; i++) total += haversineM(points[i - 1], points[i]);
+  return total;
+}
+
+/** .gpx 텍스트 → 좌표/고도 배열 */
+export function parseGpx(xml: string): ParsedGpx {
+  const doc = new DOMParser().parseFromString(xml, 'application/xml');
+  if (doc.getElementsByTagName('parsererror').length) {
+    throw new Error('GPX 형식을 읽을 수 없습니다.');
+  }
+
+  let nodes = Array.from(doc.getElementsByTagName('trkpt'));
+  if (!nodes.length) nodes = Array.from(doc.getElementsByTagName('rtept'));
+
+  const points: [number, number][] = [];
+  const elevation: number[] = [];
+
+  nodes.forEach((node) => {
+    const lat = parseFloat(node.getAttribute('lat') || '');
+    const lon = parseFloat(node.getAttribute('lon') || '');
+    if (!isFinite(lat) || !isFinite(lon)) return;
+    const eleNode = node.getElementsByTagName('ele')[0];
+    const ele = eleNode ? parseFloat(eleNode.textContent || '') : NaN;
+    points.push([lat, lon]);
+    elevation.push(isFinite(ele) ? ele : 0);
+  });
+
+  if (points.length < 2) {
+    throw new Error('GPX에 좌표가 2개 미만입니다.');
+  }
+
+  let gain = 0;
+  let minElev = Infinity;
+  let maxElev = -Infinity;
+  elevation.forEach((e, i) => {
+    if (!isFinite(e)) return;
+    minElev = Math.min(minElev, e);
+    maxElev = Math.max(maxElev, e);
+    if (i > 0 && elevation[i - 1] > 0) {
+      const diff = e - elevation[i - 1];
+      if (diff > 0.5) gain += diff;
+    }
+  });
+
+  const nameNode = doc.getElementsByTagName('trk')[0]?.getElementsByTagName('name')[0];
+
+  return {
+    name: nameNode?.textContent?.trim() || undefined,
+    points,
+    elevation,
+    distanceKm: pathDistanceM(points) / 1000,
+    elevationGainM: Math.round(gain),
+    minElevM: isFinite(minElev) ? Math.round(minElev) : 0,
+    maxElevM: isFinite(maxElev) ? Math.round(maxElev) : 0,
+  };
+}
+
+/** 등거리 기준으로 maxPoints 개까지 줄인다 (첫·끝 점은 항상 포함) */
+export function resampleRoute(
+  points: [number, number][],
+  elevation: number[],
+  maxPoints = 160
+): { points: [number, number][]; elevation: number[] } {
+  if (points.length <= maxPoints) return { points, elevation };
+
+  const cum: number[] = [0];
+  for (let i = 1; i < points.length; i++) {
+    cum.push(cum[i - 1] + haversineM(points[i - 1], points[i]));
+  }
+  const total = cum[cum.length - 1];
+  const outPts: [number, number][] = [];
+  const outEle: number[] = [];
+  const step = total / (maxPoints - 1);
+  let cursor = 0;
+
+  for (let k = 0; k < maxPoints; k++) {
+    const target = Math.min(total, k * step);
+    while (cursor < cum.length - 2 && cum[cursor + 1] < target) cursor++;
+    outPts.push(points[cursor]);
+    outEle.push(elevation[cursor] ?? 0);
+  }
+  outPts[outPts.length - 1] = points[points.length - 1];
+  outEle[outEle.length - 1] = elevation[elevation.length - 1] ?? 0;
+  return { points: outPts, elevation: outEle };
+}
+
+/* ── 지도 이미지 생성 ───────────────────────────────────────────────────── */
+
+const MAP_IMG_W = 1120;
+const MAP_IMG_H = 700;
+const STORE_W = 840;
+const STORE_H = Math.round((STORE_W * MAP_IMG_H) / MAP_IMG_W);
+const MAX_TILES = 40;
+const OSM_TILE = 'https://tile.openstreetmap.org';
+
+function mercY(lat: number): number {
+  return Math.log(Math.tan(Math.PI / 4 + toRad(lat) / 2));
+}
+
+function invMercY(y: number): number {
+  return ((2 * Math.atan(Math.exp(y)) - Math.PI / 2) * 180) / Math.PI;
+}
+
+function lonToWorldX(lon: number, scale: number): number {
+  return ((lon + 180) / 360) * scale;
+}
+
+function latToWorldY(lat: number, scale: number): number {
+  return ((1 - mercY(lat) / Math.PI) / 2) * scale;
+}
+
+function loadTile(z: number, x: number, y: number): Promise<HTMLImageElement | null> {
+  return fetch(`${OSM_TILE}/${z}/${x}/${y}.png`, { mode: 'cors', cache: 'force-cache' })
+    .then((r) => (r.ok ? r.blob() : null))
+    .then((blob) => {
+      if (!blob) return null;
+      const url = URL.createObjectURL(blob);
+      return new Promise<HTMLImageElement | null>((resolve) => {
+        const img = new Image();
+        img.onload = () => {
+          URL.revokeObjectURL(url);
+          resolve(img);
+        };
+        img.onerror = () => {
+          URL.revokeObjectURL(url);
+          resolve(null);
+        };
+        img.src = url;
+      });
+    })
+    .catch(() => null);
+}
+
+/**
+ * 코스 좌표를 감싸는 지도 이미지를 만든다.
+ * 실패(타일 차단·오프라인 등)하면 null 을 돌려주고, 카드는 벡터 맵으로 폴백한다.
+ */
+export async function buildRouteMap(
+  points: [number, number][]
+): Promise<RouteMapImage | null> {
+  if (typeof document === 'undefined' || points.length < 2) return null;
+
+  const lats = points.map((p) => p[0]);
+  const lons = points.map((p) => p[1]);
+  let minLat = Math.min(...lats);
+  let maxLat = Math.max(...lats);
+  let minLon = Math.min(...lons);
+  let maxLon = Math.max(...lons);
+
+  // 여백 8% (지도 위에서 코스가 가장자리에 붙지 않도록)
+  const latPad = (maxLat - minLat) * 0.08 || 0.002;
+  const lonPad = (maxLon - minLon) * 0.08 || 0.002;
+  minLat -= latPad;
+  maxLat += latPad;
+  minLon -= lonPad;
+  maxLon += lonPad;
+
+  let zoom = 0;
+  let canvasLeft = 0;
+  let canvasTop = 0;
+  let scale = 0;
+
+  for (let z = 16; z >= 11; z--) {
+    const s = 256 * Math.pow(2, z);
+    const wPx = lonToWorldX(maxLon, s) - lonToWorldX(minLon, s);
+    const hPx = latToWorldY(minLat, s) - latToWorldY(maxLat, s);
+    if (wPx <= MAP_IMG_W * 0.98 && hPx <= MAP_IMG_H * 0.98) {
+      zoom = z;
+      scale = s;
+      const cx = (lonToWorldX(minLon, s) + lonToWorldX(maxLon, s)) / 2;
+      const cy = (latToWorldY(minLat, s) + latToWorldY(maxLat, s)) / 2;
+      canvasLeft = cx - MAP_IMG_W / 2;
+      canvasTop = cy - MAP_IMG_H / 2;
+      break;
+    }
+  }
+  if (!zoom) return null;
+
+  const t0x = Math.floor(canvasLeft / 256);
+  const t1x = Math.floor((canvasLeft + MAP_IMG_W - 1) / 256);
+  const t0y = Math.floor(canvasTop / 256);
+  const t1y = Math.floor((canvasTop + MAP_IMG_H - 1) / 256);
+  const tileCount = (t1x - t0x + 1) * (t1y - t0y + 1);
+  if (tileCount > MAX_TILES) return null;
+
+  const jobs: Promise<void>[] = [];
+  const canvas = document.createElement('canvas');
+  canvas.width = MAP_IMG_W;
+  canvas.height = MAP_IMG_H;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  ctx.fillStyle = '#F2F1EC';
+  ctx.fillRect(0, 0, MAP_IMG_W, MAP_IMG_H);
+
+  let failed = false;
+  for (let tx = t0x; tx <= t1x; tx++) {
+    for (let ty = t0y; ty <= t1y; ty++) {
+      jobs.push(
+        loadTile(zoom, tx, ty).then((img) => {
+          if (!img) {
+            failed = true;
+            return;
+          }
+          ctx.drawImage(img, tx * 256 - canvasLeft, ty * 256 - canvasTop);
+        })
+      );
+    }
+  }
+  await Promise.all(jobs);
+  if (failed) return null;
+
+  // 컬러 지도 → 뉴트럴 그레이스케일 (테마별 틴트는 카드에서 입힌다)
+  ctx.globalCompositeOperation = 'saturation';
+  ctx.fillStyle = '#808080';
+  ctx.fillRect(0, 0, MAP_IMG_W, MAP_IMG_H);
+  ctx.globalCompositeOperation = 'source-over';
+
+  // 저장 용량 절감을 위해 축소 후 JPEG 로 보관
+  const store = document.createElement('canvas');
+  store.width = STORE_W;
+  store.height = STORE_H;
+  const sctx = store.getContext('2d');
+  if (!sctx) return null;
+  sctx.imageSmoothingEnabled = true;
+  sctx.imageSmoothingQuality = 'high';
+  sctx.drawImage(canvas, 0, 0, STORE_W, STORE_H);
+
+  // [minLat, minLon, maxLat, maxLon] — 캔버스 가장자리 기준
+  const bbox: [number, number, number, number] = [
+    invMercY((((canvasTop + MAP_IMG_H) / scale) * 2 - 1) * Math.PI),
+    (canvasLeft / scale) * 360 - 180,
+    invMercY(((canvasTop / scale) * 2 - 1) * Math.PI),
+    ((canvasLeft + MAP_IMG_W) / scale) * 360 - 180,
+  ];
+
+  return {
+    dataUrl: store.toDataURL('image/jpeg', 0.72),
+    bbox,
+    attribution: '© OpenStreetMap contributors',
+  };
+}

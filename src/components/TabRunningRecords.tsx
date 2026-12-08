@@ -41,7 +41,6 @@ import {
   RunningShoe,
   SpeedWorkoutType,
   RegisteredRace,
-  ComprehensiveTrainingPlan,
 } from '../types';
 import {
   estimateBestVDOT,
@@ -61,13 +60,6 @@ import {
 import { attachShoeRecommendationsToPlan } from '../lib/shoeRecommender';
 import { verifyRunnerSecurityKey } from '../lib/security';
 import { calculateDDay } from '../lib/marathonData';
-import {
-  findCurrentPlanWeek,
-  sumPlanWeekKm,
-  planWeekLsdKm,
-  planWeekSpeedKm,
-  resolvePlanText,
-} from '../lib/planConsistency';
 import { TrainingShareModal } from './TrainingShareModal';
 import { TrainingIntensityRecommender } from './TrainingIntensityRecommender';
 import { TrainingShoeModal } from './TrainingShoeModal';
@@ -81,7 +73,6 @@ interface TabRunningRecordsProps {
   trainingSessions: TrainingSession[];
   weeklyPlan: WeeklyPlanDay[];
   weeklyPlanSettings?: WeeklyPlanSettings;
-  comprehensivePlan?: ComprehensiveTrainingPlan | null;
   shoes?: RunningShoe[];
   races?: RegisteredRace[];
   onSaveRecords: (records: RunningRecords) => Promise<void>;
@@ -109,7 +100,6 @@ export const TabRunningRecords: React.FC<TabRunningRecordsProps> = ({
   trainingSessions,
   weeklyPlan,
   weeklyPlanSettings,
-  comprehensivePlan = null,
   shoes = [],
   races = [],
   onSaveRecords,
@@ -503,31 +493,21 @@ export const TabRunningRecords: React.FC<TabRunningRecordsProps> = ({
       updatedAt: new Date().toISOString(),
     };
 
-    const newPlan = planWeekDays
-      ? planWeekDays
-      : generateWeeklyTrainingPlan(currentVDOT, effectiveCourse, {
-          trainingDays: customTrainingDays,
-          speedDay: customSpeedDay,
-          speedWorkoutType: effectiveSpeedType,
-          longRunDay: customLongRunDay,
-          trainingSessions,
-          shoes,
-          races,
-          goals,
-        });
+    const newPlan = generateWeeklyTrainingPlan(currentVDOT, effectiveCourse, {
+      trainingDays: customTrainingDays,
+      speedDay: customSpeedDay,
+      speedWorkoutType: effectiveSpeedType,
+      longRunDay: customLongRunDay,
+      trainingSessions,
+      shoes,
+      races,
+      goals,
+    });
     await onSaveWeeklyPlan(newPlan, settings);
   };
 
-  // 플랜 탭(장기 주기화 플랜)의 이번 주 계획 — 주간 훈련표·볼륨의 단일 기준
-  const planWeek = useMemo(() => findCurrentPlanWeek(comprehensivePlan), [comprehensivePlan]);
-  const planWeekDays = planWeek?.days && planWeek.days.length === 7 ? planWeek.days : null;
-
   // Active weekly plan (if empty, generate default with custom options; enrich with shoe recommendations)
   const activePlan = useMemo(() => {
-    if (planWeekDays) {
-      const planWithShoes = attachShoeRecommendationsToPlan(planWeekDays, shoes, trainingSessions);
-      return enrichWeeklyPlanWithActualSessions(planWithShoes, trainingSessions, null, null, races);
-    }
     if (weeklyPlan && weeklyPlan.length > 0) {
       const planWithShoes = attachShoeRecommendationsToPlan(weeklyPlan, shoes, trainingSessions);
       return enrichWeeklyPlanWithActualSessions(planWithShoes, trainingSessions, runnerStateAnalysis, targetRaceAnalysis, races);
@@ -543,7 +523,6 @@ export const TabRunningRecords: React.FC<TabRunningRecordsProps> = ({
       goals,
     });
   }, [
-    planWeekDays,
     weeklyPlan,
     currentVDOT,
     effectiveCourse,
@@ -1580,44 +1559,13 @@ export const TabRunningRecords: React.FC<TabRunningRecordsProps> = ({
       )}
       </section>
 
-      {/* 이번 주 훈련 강도 기준 — 플랜 탭 주간 계획과 동일한 단일 기준 */}
-      {planWeekDays ? (
-        <section className="glass-panel rounded-2xl p-5 sm:p-6 border border-emerald-600/20 dark:border-stone-800 shadow-sm bg-white/95 dark:bg-stone-900/95 text-stone-800 dark:text-stone-100 space-y-2.5">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5">
-              <div className="p-2 bg-emerald-100 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-300 rounded-xl border border-emerald-200 dark:border-emerald-800 flex-shrink-0">
-                <BarChart3 className="w-4 h-4" />
-              </div>
-              <div>
-                <h3 className="text-sm sm:text-base font-bold text-stone-900 dark:text-white">
-                  이번 주 훈련 강도 (플랜 탭 주간 계획 기준)
-                </h3>
-                <p className="text-[11px] text-stone-600 dark:text-stone-400 keep-all">
-                  플랜 탭의 {planWeek?.weekNumber}주차 계획과 같은 내용입니다. 주간 볼륨·세션 구성은 플랜 탭에서 바꿀 수 있습니다.
-                </p>
-              </div>
-            </div>
-            <div className="flex items-center gap-2 flex-wrap text-xs">
-              <span className="px-2.5 py-1 rounded-lg bg-emerald-100 dark:bg-emerald-950/70 text-emerald-900 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800 font-bold whitespace-nowrap">
-                {planWeek?.phase || '훈련 주간'}
-              </span>
-              <span className="px-2.5 py-1 rounded-lg bg-white dark:bg-stone-800 text-stone-700 dark:text-stone-200 border border-stone-200 dark:border-stone-700 font-mono whitespace-nowrap">
-                주간 {sumPlanWeekKm(activePlan)}km · {planWeek?.startDateStr?.slice(5)} ~ {planWeek?.endDateStr?.slice(5)}
-              </span>
-            </div>
-          </div>
-          <p className="text-[11px] text-stone-600 dark:text-stone-300 leading-relaxed keep-all">
-            {resolvePlanText(planWeek?.focus, races)}
-          </p>
-        </section>
-      ) : (
-        <TrainingIntensityRecommender
-          sessions={trainingSessions}
-          vdot={currentVDOT}
-          targetRaceCourse={evalSelectedDistance}
-          shoes={shoes}
-        />
-      )}
+      {/* AI 다음 주 맞춤 훈련 강도 추천 (회복 / 유지 / 강화) */}
+      <TrainingIntensityRecommender
+        sessions={trainingSessions}
+        vdot={currentVDOT}
+        targetRaceCourse={evalSelectedDistance}
+        shoes={shoes}
+      />
 
       {/* 4. 일자별 주간훈련 상세계획표 */}
       <section className="glass-panel rounded-2xl p-5 sm:p-7 border border-emerald-600/20 dark:border-stone-800 shadow-sm bg-white/95 dark:bg-stone-900/95 text-stone-800 dark:text-stone-100 overflow-hidden w-full max-w-full">
@@ -1634,9 +1582,7 @@ export const TabRunningRecords: React.FC<TabRunningRecordsProps> = ({
                 </span>
               </h2>
               <p className="text-xs text-stone-600 dark:text-stone-400 keep-all">
-                {planWeekDays
-                  ? `플랜 탭의 ${planWeek?.weekNumber}주차(${planWeek?.phase}) 계획과 동일하게 표시됩니다. 주간 볼륨과 세션은 플랜 탭에서 조정됩니다.`
-                  : '참가 대회 일정과 목표 페이스를 종합 분석하여 매주 최적의 주기화 훈련 계획을 수립합니다.'}
+                참가 대회 일정과 목표 페이스를 종합 분석하여 매주 최적의 주기화 훈련 계획을 수립합니다.
               </p>
             </div>
           </div>
@@ -1824,7 +1770,7 @@ export const TabRunningRecords: React.FC<TabRunningRecordsProps> = ({
                 </p>
                 <div className="flex flex-wrap items-center gap-2 pt-1 text-[11px]">
                   <span className="px-2.5 py-1 rounded-lg bg-white/90 dark:bg-stone-800 text-stone-700 dark:text-stone-200 border border-emerald-200 dark:border-emerald-700 font-mono whitespace-nowrap">
-                    🏃 LSD(장거리): <strong className="text-emerald-800 dark:text-emerald-300">{planWeekDays ? `${planWeekLsdKm(activePlan)}km` : targetRaceAnalysis ? `${targetRaceAnalysis.taperingLsdDistKm}km` : (effectiveCourse === '풀코스' ? '26km' : effectiveCourse === '하프' ? '18km' : '14km')}</strong>
+                    🏃 LSD(장거리): <strong className="text-emerald-800 dark:text-emerald-300">{targetRaceAnalysis ? `${targetRaceAnalysis.taperingLsdDistKm}km` : (effectiveCourse === '풀코스' ? '26km' : effectiveCourse === '하프' ? '18km' : '14km')}</strong>
                   </span>
                   <span className="px-2.5 py-1 rounded-lg bg-white/90 dark:bg-stone-800 text-stone-700 dark:text-stone-200 border border-rose-200 dark:border-rose-700 font-mono whitespace-nowrap">
                     ⚡ 스피드 종목: <strong className="text-rose-800 dark:text-rose-300">{effectiveSpeedType}</strong>
@@ -2042,17 +1988,15 @@ export const TabRunningRecords: React.FC<TabRunningRecordsProps> = ({
               </div>
 
               <div className="p-3 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 min-w-0 shadow-2xs">
-                <div className="text-[10px] text-emerald-900 dark:text-emerald-300 font-semibold keep-all">
-                  {planWeekDays ? '이번 주 계획 볼륨 (플랜 기준)' : 'AI 권장 주간 총 볼륨'}
-                </div>
+                <div className="text-[10px] text-emerald-900 dark:text-emerald-300 font-semibold keep-all">AI 권장 주간 총 볼륨</div>
                 <div className="text-base sm:text-lg font-black text-emerald-800 dark:text-emerald-300 font-athletic mt-0.5 truncate">
-                  {planWeekDays ? sumPlanWeekKm(activePlan) : runnerStateAnalysis.recommendedWeeklyKm}{' '}
+                  {runnerStateAnalysis.recommendedWeeklyKm}{' '}
                   <span className="text-xs font-normal text-stone-500 dark:text-stone-400">km</span>
                 </div>
                 <div className="text-[10px] text-stone-600 dark:text-stone-400 mt-1 flex flex-wrap gap-x-1.5 gap-y-0.5 leading-tight">
-                  <span>LSD: <strong className="text-rose-900 dark:text-rose-300 font-semibold">{planWeekDays ? planWeekLsdKm(activePlan) : runnerStateAnalysis.longRunRecommendedKm}km</strong></span>
+                  <span>LSD: <strong className="text-rose-900 dark:text-rose-300 font-semibold">{runnerStateAnalysis.longRunRecommendedKm}km</strong></span>
                   <span>/</span>
-                  <span>스피드: <strong className="text-amber-900 dark:text-amber-300 font-semibold">{planWeekDays ? planWeekSpeedKm(activePlan) : runnerStateAnalysis.speedVolumeRecommendedKm}km</strong></span>
+                  <span>스피드: <strong className="text-amber-900 dark:text-amber-300 font-semibold">{runnerStateAnalysis.speedVolumeRecommendedKm}km</strong></span>
                 </div>
               </div>
             </div>
@@ -2117,14 +2061,9 @@ export const TabRunningRecords: React.FC<TabRunningRecordsProps> = ({
 
                   <div className="text-[11px] text-stone-700 dark:text-stone-300 leading-relaxed keep-all">
                     💡 <strong>가중치 분석 로직:</strong> 어제({runnerStateAnalysis.acwrBaseDateLabel}) 기준 최근 7일({runnerStateAnalysis.acuteRangeLabel} · {runnerStateAnalysis.acuteLoadKm}km)·최근 28일 주간 평균({runnerStateAnalysis.chronicLoadKm}km, ACWR {runnerStateAnalysis.acwr})과 
-                    목표 페이스 강도(<strong>{rDetail.paceIntensityLevel}</strong>)를 참고해 
-                    {planWeekDays ? (
-                      <> 이번 주는 플랜 탭의 {planWeek?.weekNumber}주차({planWeek?.phase}) 계획 
-                        <strong> {sumPlanWeekKm(activePlan)}km</strong>(LSD {planWeekLsdKm(activePlan)}km / 스피드 {planWeekSpeedKm(activePlan)}km)로 편성되어 있습니다.</>
-                    ) : (
-                      <> 주간 총 권장 볼륨({runnerStateAnalysis.recommendedWeeklyKm}km)과 감량폭({rDetail.taperingVolumeCutPct > 0 ? `-${rDetail.taperingVolumeCutPct}%` : '감량 없이 100% 가동'}), 
-                        포인트 세션(LSD {runnerStateAnalysis.longRunRecommendedKm}km / 스피드 {runnerStateAnalysis.speedVolumeRecommendedKm}km)의 거리와 강도가 맞춤 산출되었습니다.</>
-                    )}
+                    목표 페이스 강도(<strong>{rDetail.paceIntensityLevel}</strong>)를 복합 연산하여 
+                    주간 총 권장 볼륨({runnerStateAnalysis.recommendedWeeklyKm}km)과 감량폭({rDetail.taperingVolumeCutPct > 0 ? `-${rDetail.taperingVolumeCutPct}%` : '감량 없이 100% 가동'}), 
+                    포인트 세션(LSD {runnerStateAnalysis.longRunRecommendedKm}km / 스피드 {runnerStateAnalysis.speedVolumeRecommendedKm}km)의 거리와 강도가 맞춤 산출되었습니다.
                     <span className="text-stone-500 dark:text-stone-400 block pt-0.5">
                       * 목표 강도와 일정이 감안되어, 조기 감량으로 인한 심폐 엔진 저하를 막고 안전한 테이퍼링 및 훈련 흐름을 유지합니다.
                     </span>
@@ -2224,9 +2163,7 @@ export const TabRunningRecords: React.FC<TabRunningRecordsProps> = ({
                   거리 볼륨 제어
                 </span>
                 <p className="text-stone-700 dark:text-stone-300 leading-relaxed text-[11px]">
-                  {planWeekDays
-                    ? `플랜 탭 ${planWeek?.weekNumber}주차(${planWeek?.phase}) 기준으로 이번 주 ${sumPlanWeekKm(activePlan)}km가 편성되어 있습니다. 변경은 플랜 탭에서 할 수 있습니다.`
-                    : runnerStateAnalysis.mileageAdjustmentNote}
+                  {runnerStateAnalysis.mileageAdjustmentNote}
                 </p>
               </div>
               <div className="flex items-start gap-2">
@@ -2342,21 +2279,21 @@ export const TabRunningRecords: React.FC<TabRunningRecordsProps> = ({
 
                     {/* Granular Split Pacing Stages (빌드업주 / 포인트 훈련 세부 구간표) */}
                     {dayPlan.stages && dayPlan.stages.length > 0 && (
-                      <div className="mt-3 grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-3 gap-2 min-w-0 w-full">
+                      <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2 min-w-0 w-full">
                         {dayPlan.stages.map((stg, sIdx) => (
                           <div
                             key={sIdx}
                             className="p-2.5 rounded-lg bg-stone-50 dark:bg-stone-800/80 border border-stone-200 dark:border-stone-750 text-xs flex flex-col justify-between gap-1 shadow-2xs min-w-0"
                           >
-                            <div className="flex items-start justify-between gap-1.5 flex-wrap">
-                              <span className="font-bold text-stone-900 dark:text-white text-[11px] leading-snug keep-all">{stg.step}</span>
+                            <div className="flex items-center justify-between gap-1">
+                              <span className="font-bold text-stone-900 dark:text-white text-[11px] truncate whitespace-nowrap">{stg.step}</span>
                               <span className="text-[10px] text-emerald-800 dark:text-emerald-300 font-mono font-bold px-1.5 py-0.2 rounded bg-emerald-100 dark:bg-emerald-950/70 border border-emerald-300 dark:border-emerald-800 whitespace-nowrap flex-shrink-0">
                                 {stg.pace}/km
                               </span>
                             </div>
-                            <div className="flex items-start justify-between gap-1 text-[10px] text-stone-600 dark:text-stone-400">
-                              <span className="leading-snug keep-all min-w-0">{stg.zone}</span>
-                              <span className="text-stone-500 dark:text-stone-400 whitespace-nowrap font-medium flex-shrink-0">{stg.distanceKm}km</span>
+                            <div className="flex items-center justify-between text-[10px] text-stone-600 dark:text-stone-400">
+                              <span className="truncate">{stg.zone}</span>
+                              <span className="text-stone-500 dark:text-stone-400 whitespace-nowrap font-medium">{stg.distanceKm}km</span>
                             </div>
                             <div className="text-[10px] text-stone-500 dark:text-stone-400 leading-tight border-t border-stone-200 dark:border-stone-700 pt-1 mt-0.5 keep-all">
                               {stg.focus}
@@ -2429,11 +2366,11 @@ export const TabRunningRecords: React.FC<TabRunningRecordsProps> = ({
                     </div>
                   </div>
 
-                  <div className="text-left sm:text-center xl:text-right min-w-[70px] max-w-[150px]">
+                  <div className="text-left sm:text-center xl:text-right min-w-[65px]">
                     <div className="text-[10px] text-stone-500 whitespace-nowrap">
                       {dayPlan.isCompleted ? '실제 심박/상태' : '목표 심박존'}
                     </div>
-                    <div className="text-xs font-semibold text-rose-900 whitespace-normal break-keep leading-snug">
+                    <div className="text-xs font-semibold text-rose-900 whitespace-nowrap">
                       {dayPlan.targetZone}
                     </div>
                   </div>
@@ -2509,6 +2446,12 @@ export const TabRunningRecords: React.FC<TabRunningRecordsProps> = ({
             session={sharingSession}
             vdot={currentVDOT}
             runnerTierName={runnerTier.label}
+            onUpdateSession={async (updates) => {
+              if (onUpdateTrainingSession) {
+                await onUpdateTrainingSession(sharingSession.id, updates);
+              }
+              setSharingSession((prev) => (prev ? { ...prev, ...updates } : prev));
+            }}
             onClose={() => setSharingSession(null)}
           />
         </Suspense>

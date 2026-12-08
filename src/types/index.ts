@@ -74,6 +74,23 @@ export interface TrainingLap {
   maxHr: number;
 }
 
+export interface TrainingRouteMeta {
+  source?: string; // 'garmin' | 'gpx' 등
+  activityId?: string; // 가민 활동 ID
+  name?: string; // GPX 트랙 이름
+  distanceKm?: number; // GPS 실측 거리
+  elevationGainM?: number;
+  minElevM?: number;
+  maxElevM?: number;
+  points?: number; // 저장된 좌표 수
+  /** 지도 배경(그레이스케일 JPEG data URL) — 없으면 카드가 벡터 맵으로 폴백 */
+  mapUrl?: string;
+  /** mapUrl 가장자리 위경도 [minLat, minLon, maxLat, maxLon] */
+  mapBBox?: [number, number, number, number];
+  attribution?: string;
+  importedAt?: string;
+}
+
 export interface TrainingSession {
   id: string;
   date: string; // YYYY-MM-DD
@@ -87,6 +104,11 @@ export interface TrainingSession {
   shoeName?: string; // 착용 러닝화 (마일리지 연동 없음)
   shoeId?: string;
   laps: TrainingLap[];
+  /** GPS 코스 경로 (간소화된 [lat, lng] 배열, 보통 120~160점) */
+  route?: [number, number][];
+  /** 경로 지점별 고도 (m) */
+  routeElevation?: number[];
+  routeMeta?: TrainingRouteMeta;
   createdAt: string;
 }
 

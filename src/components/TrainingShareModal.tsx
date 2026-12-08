@@ -18,8 +18,14 @@ import {
   Calendar,
   BarChart2,
   FileText,
+  Map as MapIcon,
+  Upload,
+  Loader2,
+  Trash2,
 } from 'lucide-react';
-import { TrainingSession } from '../types';
+import { TrainingSession, TrainingRouteMeta } from '../types';
+import { parseGpx, resampleRoute, buildRouteMap, haversineM } from '../lib/gpx';
+import { verifyRunnerSecurityKey } from '../lib/security';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // 공유 카드 렌더러 (Canvas 2D)
@@ -54,14 +60,6 @@ const ST = {
   bar: '#4A4F55',
 };
 
-interface ShareLapData {
-  n: string;
-  pace: string;
-  sec: number;
-  hr: number;
-  km: number;
-}
-
 interface ShareMetricData {
   key: string;
   label: string;
@@ -69,6 +67,26 @@ interface ShareMetricData {
   value: string;
   unit: string;
   note?: string;
+}
+
+interface ShareRouteData {
+  /** 지도 배경 이미지 (그레이스케일 data URL) */
+  mapUrl?: string;
+  /** 패널 안 정규화 좌표 (0~1) */
+  pts: { x: number; y: number }[];
+  kmMarks: { x: number; y: number; km: number }[];
+  start: { x: number; y: number };
+  finish: { x: number; y: number };
+  looped: boolean;
+  /** 코스 폭(동서) 실거리 m — 축척 막대 계산용 */
+  widthM: number;
+  elev?: number[];
+  eleMin: number;
+  eleMax: number;
+  gainM: number;
+  attribution: string;
+  distanceKm: number;
+  points: number;
 }
 
 interface ShareCardData {
@@ -83,14 +101,67 @@ interface ShareCardData {
   shoe: string;
   calories: string;
   notes: string;
-  laps: ShareLapData[];
-  fastestNo: string;
-  fastSec: number;
-  slowSec: number;
   heroRows: { labelEn: string; value: string }[];
   metrics: ShareMetricData[];
+  route?: ShareRouteData;
 }
 
+interface CardPalette {
+  dark: boolean;
+  bg: string;
+  ink: string;
+  inkSoft: string;
+  muted: string;
+  hair: string;
+  accent: string;
+  accentSoft: string;
+  mapStroke: string;
+  mapCasing: string;
+  mapWash: string;
+  mapBase: string;
+  track: string;
+}
+
+const ED_PALETTE: CardPalette = {
+  dark: false,
+  bg: ED.paper,
+  ink: ED.ink,
+  inkSoft: ED.inkSoft,
+  muted: ED.muted,
+  hair: ED.hair,
+  accent: ED.accent,
+  accentSoft: 'rgba(255,77,28,0.14)',
+  mapStroke: ED.accent,
+  mapCasing: 'rgba(255,255,255,0.95)',
+  mapWash: 'rgba(246,244,239,0.66)',
+  mapBase: '#EFECE3',
+  track: 'rgba(20,20,20,0.10)',
+};
+
+const ST_PALETTE: CardPalette = {
+  dark: true,
+  bg: ST.bg,
+  ink: ST.ink,
+  inkSoft: '#C7CAC4',
+  muted: ST.muted,
+  hair: ST.hair,
+  accent: ST.acid,
+  accentSoft: 'rgba(212,255,0,0.14)',
+  mapStroke: ST.acid,
+  mapCasing: 'rgba(17,18,20,0.9)',
+  mapWash: 'rgba(17,18,20,0.72)',
+  mapBase: '#15171A',
+  track: 'rgba(255,255,255,0.10)',
+};
+
+/** 지도 배경 이미지의 가로:세로 비율 (lib/gpx.ts 의 캔버스와 동일) */
+const MAP_ASPECT = 1120 / 700;
+
+function mercY(lat: number): number {
+  return Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI) / 360));
+}
+
+/** 지도 위 코스 그리기 */
 function setFont(
   ctx: CanvasRenderingContext2D,
   weight: string | number,
@@ -211,553 +282,691 @@ function grain(ctx: CanvasRenderingContext2D, w: number, h: number, color: strin
   ctx.restore();
 }
 
-function lapRatio(l: ShareLapData, d: ShareCardData): number {
-  const fast = d.fastSec;
-  const slow = d.slowSec;
-  if (!fast || !slow || slow <= fast || l.sec <= 0) return 1;
-  const t = (l.sec - fast) / (slow - fast);
-  return 0.34 + (1 - Math.min(1, Math.max(0, t))) * 0.66;
-}
-
-// ── 1. 클린 에디토리얼 ────────────────────────────────────────────────────────
-function renderEditorialCard(
-  canvas: HTMLCanvasElement,
+function drawRoutePath(
   ctx: CanvasRenderingContext2D,
-  width: number,
-  baseH: number,
-  d: ShareCardData,
-  format: ShareFormat
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  route: ShareRouteData,
+  P: CardPalette
 ): void {
-  const isSquare = format === 'square';
-  const scale = isSquare ? 1 : format === 'portrait' ? 1.06 : 1.14;
-  const pad = Math.round(isSquare ? 72 : 80);
-  const avail = width - pad * 2;
+  const px = (p: { x: number; y: number }) => ({ x: x + p.x * w, y: y + p.y * h });
+  const pts = route.pts.map(px);
+  if (pts.length < 2) return;
 
-  const titleSize = Math.round(54 * scale);
-  const heroSize = Math.round(166 * scale);
-  const cellValue = Math.round(30 * scale);
-  const lapRowH = Math.round(29 * scale);
-  const lapPaceSize = Math.round(19 * scale);
-  const sideValue = Math.round(32 * scale);
+  const trace = () => {
+    ctx.beginPath();
+    ctx.moveTo(pts[0].x, pts[0].y);
+    for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
+  };
 
-  // ── measure
-  const headerTop = Math.round(pad * 0.72);
-  const rule1Y = headerTop + 34;
-  let cursor = rule1Y + 32;
-
-  const titleFit = fitFont(ctx, d.title, avail, titleSize, 700, FONT_DISPLAY, -1.6, 24);
-  const titleTop = cursor;
-  const titleH = Math.round(titleFit * 1.0);
-  cursor = titleTop + titleH + Math.round(26 * scale);
-
-  setFont(ctx, 700, heroSize, FONT_DISPLAY, -heroSize * 0.035);
-  const distW = ctx.measureText(d.distance).width;
-  const heroNumH = Math.round(heroSize * 0.74);
-  const heroLabelH = 14;
-  const heroBlockH = heroLabelH + 12 + heroNumH;
-
-  const sideRowH = 14 + 8 + Math.round(sideValue * 0.78);
-  const sideH = d.heroRows.length
-    ? d.heroRows.length * sideRowH + (d.heroRows.length - 1) * 14
-    : 0;
-  const heroH = Math.max(heroBlockH, sideH);
-  const heroTop = cursor;
-  cursor = heroTop + heroH + Math.round(32 * scale);
-
-  const rule2Y = cursor;
-  cursor += 1 + Math.round(26 * scale);
-
-  const gridCols = d.metrics.length <= 1 ? 1 : d.metrics.length === 2 ? 2 : 3;
-  const gridRows = Math.ceil(d.metrics.length / gridCols);
-  const cellNoteH = d.metrics.some((m) => !!m.note) ? 17 : 0;
-  const cellH = 13 + 10 + Math.round(cellValue * 0.78) + (cellNoteH ? 6 + cellNoteH : 0);
-  const rowGap = Math.round(22 * scale);
-  const gridH = gridRows ? gridRows * cellH + (gridRows - 1) * rowGap : 0;
-  const gridTop = cursor;
-  if (gridRows) cursor = gridTop + gridH + Math.round(30 * scale);
-
-  let splitTop = 0;
-  if (d.laps.length) {
-    splitTop = cursor;
-    cursor = splitTop + 26 + 14 + d.laps.length * lapRowH + Math.round(26 * scale);
-  }
-
-  let notesTop = 0;
-  let noteLines: string[] = [];
-  if (d.notes) {
-    setFont(ctx, 400, 19, FONT_SERIF, 0);
-    noteLines = wrapLines(ctx, d.notes, avail - 8, 2);
-    notesTop = cursor;
-    cursor = notesTop + 18 + noteLines.length * 27 + 22;
-  }
-
-  const footerH = 62;
-  const height = Math.max(baseH, Math.round(cursor + footerH + pad * 0.45));
-  const footerRuleY = height - Math.round(pad * 0.78) - 22;
-  const footerY = footerRuleY + 16;
-
-  if (height === baseH) {
-    const slack = baseH - (cursor + footerH);
-    if (slack > 70) {
-      const shift = Math.min(Math.round(slack * 0.7), 560);
-      if (d.laps.length) splitTop += shift;
-      if (d.notes) notesTop += shift;
-    }
-  }
-
-  // ── paint
-  canvas.width = width;
-  canvas.height = height;
-
-  ctx.fillStyle = ED.paper;
-  ctx.fillRect(0, 0, width, height);
-  const wash = ctx.createLinearGradient(0, 0, width * 0.55, height);
-  wash.addColorStop(0, 'rgba(255,255,255,0.6)');
-  wash.addColorStop(1, 'rgba(233,227,215,0.42)');
-  ctx.fillStyle = wash;
-  ctx.fillRect(0, 0, width, height);
-  grain(ctx, width, height, '#3B3226', 0.05);
-
-  ctx.fillStyle = ED.accent;
-  ctx.fillRect(0, 0, width, 6);
-
-  ctx.textBaseline = 'top';
-  ctx.textAlign = 'left';
-
-  // header
-  setFont(ctx, 600, 15, FONT_MONO, 3.4);
-  ctx.fillStyle = ED.ink;
-  ctx.fillText('PACEMASTER', pad, headerTop);
-  if (d.dateMeta) {
-    setFont(ctx, 500, 12, FONT_MONO, 1.6);
-    ctx.fillStyle = ED.muted;
-    ctx.textAlign = 'right';
-    ctx.fillText(d.dateMeta, width - pad, headerTop + 2);
-    ctx.textAlign = 'left';
-  }
-  hairline(ctx, pad, rule1Y, width - pad, ED.hair, 1);
-  ctx.fillStyle = ED.accent;
-  ctx.fillRect(pad, rule1Y - 1, 24, 3);
-
-  // title
-  setFont(ctx, 700, titleFit, FONT_DISPLAY, -1.6);
-  ctx.fillStyle = ED.ink;
-  ctx.fillText(d.title, pad, titleTop);
-
-  // hero distance
-  setFont(ctx, 500, 11, FONT_MONO, 3);
-  ctx.fillStyle = ED.muted;
-  ctx.fillText('DISTANCE', pad, heroTop);
-
-  const heroNumTop = heroTop + heroLabelH + 12;
-  setFont(ctx, 700, heroSize, FONT_DISPLAY, -heroSize * 0.035);
-  ctx.fillStyle = ED.ink;
-  ctx.fillText(d.distance, pad, heroNumTop);
-  setFont(ctx, 500, Math.round(28 * scale), FONT_SANS, 0);
-  ctx.fillStyle = ED.muted;
-  ctx.fillText('km', pad + distW + 10, heroNumTop + heroNumH - Math.round(28 * scale * 0.72));
-
-  // hero side rows (time / pace)
-  let sy = heroTop;
-  d.heroRows.forEach((r) => {
-    setFont(ctx, 500, 10, FONT_MONO, 2.4);
-    ctx.fillStyle = ED.muted;
-    ctx.textAlign = 'right';
-    ctx.fillText(r.labelEn, width - pad, sy);
-    setFont(ctx, 700, sideValue, FONT_DISPLAY, -0.6);
-    ctx.fillStyle = ED.ink;
-    ctx.fillText(r.value, width - pad, sy + 16);
-    sy += sideRowH + 14;
-  });
-  ctx.textAlign = 'left';
-
-  hairline(ctx, pad, rule2Y, width - pad, ED.hair, 1);
-
-  // metrics grid
-  if (gridRows) {
-    const colW = avail / gridCols;
-    for (let k = 1; k < gridCols; k++) {
-      hairline(ctx, pad + colW * k, gridTop - 4, pad + colW * k, gridTop + gridH + 4, ED.hair, 1);
-    }
-    d.metrics.forEach((m, i) => {
-      const col = i % gridCols;
-      const row = Math.floor(i / gridCols);
-      const cx = pad + col * colW + (col > 0 ? 24 : 0);
-      const cy = gridTop + row * (cellH + rowGap);
-      const maxW = colW - (col > 0 ? 48 : 30);
-
-      setFont(ctx, 500, 10, FONT_MONO, 2.4);
-      ctx.fillStyle = ED.muted;
-      ctx.fillText(m.labelEn, cx, cy);
-
-      const vs = fitFont(ctx, m.value, m.unit ? maxW - 46 : maxW, cellValue, 700, FONT_DISPLAY, -0.6, 13);
-      setFont(ctx, 700, vs, FONT_DISPLAY, -0.6);
-      const vw = ctx.measureText(m.value).width;
-      ctx.fillStyle = ED.ink;
-      ctx.fillText(m.value, cx, cy + 23);
-
-      if (m.unit) {
-        setFont(ctx, 500, 14, FONT_SANS, 0);
-        ctx.fillStyle = ED.muted;
-        ctx.fillText(m.unit, cx + vw + 7, cy + 23 + Math.round(vs * 0.78 - 14 * 0.72));
-      }
-      if (m.note && cellNoteH) {
-        setFont(ctx, 500, 10, FONT_MONO, 1);
-        ctx.fillStyle = ED.muted;
-        ctx.fillText(m.note, cx, cy + 23 + Math.round(vs * 0.78) + 4);
-      }
-    });
-  }
-
-  // splits
-  if (d.laps.length) {
-    setFont(ctx, 500, 12, FONT_MONO, 3);
-    ctx.fillStyle = ED.inkSoft;
-    ctx.fillText('SPLITS', pad, splitTop);
-
-    const fastestLap = d.laps.find((l) => l.n === d.fastestNo);
-    const rightMeta = `${d.laps.length} LAPS${fastestLap ? `   FASTEST L${fastestLap.n} · ${fastestLap.pace}` : ''}`;
-    setFont(ctx, 500, 10, FONT_MONO, 1.2);
-    ctx.fillStyle = ED.muted;
-    ctx.textAlign = 'right';
-    ctx.fillText(rightMeta, width - pad, splitTop + 2);
-    ctx.textAlign = 'left';
-    hairline(ctx, pad, splitTop + 24, width - pad, ED.hair, 1);
-
-    const laneX = pad + 44;
-    const laneW = avail - 44 - 158;
-    const rowsTop = splitTop + 24 + 12;
-
-    d.laps.forEach((l, i) => {
-      const ry = rowsTop + i * lapRowH;
-      const midY = ry + lapRowH / 2;
-      const isBest = l.n === d.fastestNo;
-
-      setFont(ctx, 500, 11, FONT_MONO, 1.2);
-      ctx.fillStyle = isBest ? ED.accent : ED.muted;
-      ctx.fillText(`L${l.n.padStart(2, '0')}`, pad, midY - 7);
-
-      ctx.fillStyle = ED.track;
-      rrPath(ctx, laneX, midY - 2.5, laneW, 5, 2.5);
-      ctx.fill();
-      ctx.fillStyle = isBest ? ED.accent : ED.ink;
-      rrPath(ctx, laneX, midY - 2.5, Math.max(8, laneW * lapRatio(l, d)), 5, 2.5);
-      ctx.fill();
-
-      setFont(ctx, 700, lapPaceSize, FONT_DISPLAY, -0.4);
-      ctx.fillStyle = isBest ? ED.accent : ED.ink;
-      ctx.textAlign = 'right';
-      ctx.fillText(l.pace, width - pad - 66, midY - lapPaceSize * 0.4);
-
-      if (l.hr) {
-        setFont(ctx, 500, 10, FONT_MONO, 0.4);
-        ctx.fillStyle = ED.muted;
-        ctx.fillText(`${l.hr}`, width - pad, midY - 6);
-      }
-      ctx.textAlign = 'left';
-
-      if (i < d.laps.length - 1) {
-        hairline(ctx, pad, ry + lapRowH, width - pad, 'rgba(222,218,208,0.55)', 1);
-      }
-    });
-  }
-
-  // memo
-  if (d.notes && noteLines.length) {
-    setFont(ctx, 500, 10, FONT_MONO, 3);
-    ctx.fillStyle = ED.accent;
-    ctx.fillText('MEMO', pad, notesTop);
-    hairline(ctx, pad, notesTop + 18, width - pad, 'rgba(222,218,208,0.8)', 1);
-    setFont(ctx, 400, 19, FONT_SERIF, 0);
-    ctx.fillStyle = ED.inkSoft;
-    noteLines.forEach((ln, i) => ctx.fillText(ln, pad, notesTop + 30 + i * 27));
-  }
-
-  // footer
-  hairline(ctx, pad, footerRuleY, width - pad, ED.hair, 1);
-  setFont(ctx, 600, 12, FONT_MONO, 2.6);
-  ctx.fillStyle = ED.ink;
-  ctx.fillText('PACEMASTER', pad, footerY);
-  setFont(ctx, 500, 10, FONT_MONO, 1.4);
-  ctx.fillStyle = ED.muted;
-  ctx.textAlign = 'right';
-  ctx.fillText('RUN LOG', width - pad, footerY + 2);
-  ctx.textAlign = 'left';
-}
-
-// ── 2. 스트릿 크루 ────────────────────────────────────────────────────────────
-function renderStreetCard(
-  canvas: HTMLCanvasElement,
-  ctx: CanvasRenderingContext2D,
-  width: number,
-  baseH: number,
-  d: ShareCardData,
-  format: ShareFormat
-): void {
-  const isSquare = format === 'square';
-  const scale = isSquare ? 1 : format === 'portrait' ? 1.06 : 1.14;
-  const pad = Math.round(isSquare ? 68 : 78);
-  const avail = width - pad * 2;
-
-  const titleSize = Math.round(62 * scale);
-  const heroSize = Math.round(174 * scale);
-  const specValue = Math.round(24 * scale);
-  const lapRowH = Math.round(28 * scale);
-
-  const headerTop = Math.round(pad * 0.8);
-  const rule1Y = headerTop + 32;
-  let cursor = rule1Y + 30;
-
-  const titleFit = fitFont(ctx, d.title, avail, titleSize, 800, FONT_DISPLAY, -1.8, 26);
-  const titleTop = cursor;
-  cursor = titleTop + Math.round(titleFit * 1.0) + Math.round(26 * scale);
-
-  setFont(ctx, 800, heroSize, FONT_DISPLAY, -heroSize * 0.04);
-  const distW = ctx.measureText(d.distance).width;
-  const heroLabelH = 14;
-  const heroNumH = Math.round(heroSize * 0.8);
-  const heroBlockH = heroLabelH + 14 + heroNumH + 24;
-  const sideRowH = 12 + 8 + 28;
-  const sideH = d.heroRows.length ? d.heroRows.length * sideRowH + (d.heroRows.length - 1) * 16 : 0;
-  const heroH = Math.max(heroBlockH, sideH);
-  const heroTop = cursor;
-  cursor = heroTop + heroH + Math.round(26 * scale);
-
-  const rule2Y = cursor;
-  cursor += 1 + Math.round(22 * scale);
-
-  const specRows = d.metrics.length;
-  const specRowH = 38;
-  const specH = specRows ? specRows * specRowH : 0;
-  const specTop = cursor;
-  if (specRows) cursor = specTop + specH + Math.round(22 * scale);
-
-  let splitTop = 0;
-  if (d.laps.length) {
-    splitTop = cursor;
-    cursor = splitTop + 26 + 10 + d.laps.length * lapRowH + Math.round(22 * scale);
-  }
-
-  let notesTop = 0;
-  let noteLines: string[] = [];
-  if (d.notes) {
-    setFont(ctx, 400, 17, FONT_SANS, 0);
-    noteLines = wrapLines(ctx, d.notes, avail, 2);
-    notesTop = cursor;
-    cursor = notesTop + 18 + noteLines.length * 26 + 22;
-  }
-
-  const footerH = 60;
-  const height = Math.max(baseH, Math.round(cursor + footerH + pad * 0.4));
-  const footerRuleY = height - Math.round(pad * 0.72) - 20;
-  const footerY = footerRuleY + 14;
-
-  if (height === baseH) {
-    const slack = baseH - (cursor + footerH);
-    if (slack > 70) {
-      const shift = Math.min(Math.round(slack * 0.7), 560);
-      if (d.laps.length) splitTop += shift;
-      if (d.notes) notesTop += shift;
-    }
-  }
-
-  canvas.width = width;
-  canvas.height = height;
-
-  ctx.fillStyle = ST.bg;
-  ctx.fillRect(0, 0, width, height);
-
-  // fine grid + grain (matte, no glow)
   ctx.save();
-  ctx.strokeStyle = 'rgba(255,255,255,0.028)';
-  ctx.lineWidth = 1;
-  for (let x = pad; x <= width - pad; x += 52) {
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+
+  // casing (지도 위에서 코스가 또렷하게)
+  trace();
+  ctx.strokeStyle = P.mapCasing;
+  ctx.lineWidth = 11;
+  ctx.stroke();
+
+  // soft glow
+  trace();
+  ctx.strokeStyle = P.accent;
+  ctx.globalAlpha = 0.22;
+  ctx.lineWidth = 16;
+  ctx.stroke();
+  ctx.globalAlpha = 1;
+
+  // main line
+  trace();
+  ctx.strokeStyle = P.accent;
+  ctx.lineWidth = 5;
+  ctx.stroke();
+
+  // 1km 마커
+  route.kmMarks.forEach((m) => {
+    const p = px(m);
     ctx.beginPath();
-    ctx.moveTo(x + 0.5, 0);
-    ctx.lineTo(x + 0.5, height);
+    ctx.arc(p.x, p.y, 4.2, 0, Math.PI * 2);
+    ctx.fillStyle = P.dark ? P.accent : '#FFFFFF';
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = P.accent;
     ctx.stroke();
-  }
-  for (let y = 0; y <= height; y += 52) {
+  });
+
+  // 출발/도착
+  const drawPin = (p: { x: number; y: number }, filled: boolean) => {
+    const c = px(p);
     ctx.beginPath();
-    ctx.moveTo(0, y + 0.5);
-    ctx.lineTo(width, y + 0.5);
+    ctx.arc(c.x, c.y, 8, 0, Math.PI * 2);
+    ctx.fillStyle = filled ? P.accent : P.dark ? '#111214' : '#FFFFFF';
+    ctx.fill();
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = filled ? (P.dark ? '#111214' : '#FFFFFF') : P.accent;
     ctx.stroke();
+  };
+  drawPin(route.start, true);
+  if (!route.looped) drawPin(route.finish, false);
+
+  // 핀 라벨
+  const label = route.looped ? 'START · FINISH' : 'START';
+  const anchor = px(route.start);
+  setFont(ctx, 600, 10, FONT_MONO, 1.8);
+  const lw = ctx.measureText(label).width;
+  const right = anchor.x < x + w * 0.5;
+  const lx = right ? anchor.x + 14 : anchor.x - 14 - lw;
+  const ly = anchor.y - 30 > y + 8 ? anchor.y - 24 : anchor.y + 14;
+  ctx.textAlign = 'left';
+  ctx.strokeStyle = P.dark ? 'rgba(0,0,0,0.55)' : 'rgba(255,255,255,0.9)';
+  ctx.lineWidth = 3;
+  if ('strokeText' in ctx) ctx.strokeText(label, lx, ly);
+  ctx.fillStyle = P.ink;
+  ctx.fillText(label, lx, ly);
+
+  if (!route.looped) {
+    const f = px(route.finish);
+    setFont(ctx, 600, 10, FONT_MONO, 1.8);
+    const fw = ctx.measureText('FINISH').width;
+    const fr = f.x < x + w * 0.5;
+    const fx = fr ? f.x + 14 : f.x - 14 - fw;
+    const fy = f.y - 30 > y + 8 ? f.y - 24 : f.y + 14;
+    ctx.strokeStyle = P.dark ? 'rgba(0,0,0,0.55)' : 'rgba(255,255,255,0.9)';
+    ctx.lineWidth = 3;
+    if ('strokeText' in ctx) ctx.strokeText('FINISH', fx, fy);
+    ctx.fillStyle = P.ink;
+    ctx.fillText('FINISH', fx, fy);
   }
+
   ctx.restore();
-  grain(ctx, width, height, '#FFFFFF', 0.035);
+}
+
+/** 방위 표시 · 축척 막대 · 출처 */
+function drawMapChrome(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  route: ShareRouteData,
+  P: CardPalette
+): void {
+  ctx.save();
+
+  // 북쪽 화살표
+  const nx = x + w - 26;
+  const ny = y + 26;
+  ctx.beginPath();
+  ctx.moveTo(nx, ny - 12);
+  ctx.lineTo(nx - 6, ny + 3);
+  ctx.lineTo(nx, ny);
+  ctx.lineTo(nx + 6, ny + 3);
+  ctx.closePath();
+  ctx.fillStyle = P.ink;
+  ctx.fill();
+  setFont(ctx, 600, 9, FONT_MONO, 1.6);
+  ctx.fillStyle = P.muted;
+  ctx.textAlign = 'center';
+  ctx.fillText('N', nx, ny + 7);
+  ctx.textAlign = 'left';
+
+  // 축척 막대 (실거리 기준)
+  const targetPx = Math.round(w * 0.15);
+  const metersPerPx = route.widthM / w;
+  const raw = targetPx * metersPerPx;
+  const nice = [100, 200, 250, 500, 1000, 2000, 5000].reduce((best, v) =>
+    Math.abs(v - raw) < Math.abs(best - raw) ? v : best
+  );
+  const barPx = Math.max(28, Math.round(nice / metersPerPx));
+  const bx = x + 26;
+  const by = y + h - 26;
+  ctx.strokeStyle = P.ink;
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.moveTo(bx, by);
+  ctx.lineTo(bx + barPx, by);
+  ctx.moveTo(bx, by - 4);
+  ctx.lineTo(bx, by + 4);
+  ctx.moveTo(bx + barPx, by - 4);
+  ctx.lineTo(bx + barPx, by + 4);
+  ctx.stroke();
+  setFont(ctx, 500, 9, FONT_MONO, 1.2);
+  ctx.fillStyle = P.muted;
+  ctx.fillText(nice >= 1000 ? `${nice / 1000} km` : `${nice} m`, bx, by + 8);
+
+  // 출처
+  if (route.mapUrl) {
+    setFont(ctx, 500, 8.5, FONT_MONO, 0.6);
+    ctx.fillStyle = P.muted;
+    ctx.textAlign = 'right';
+    ctx.fillText(route.attribution, x + w - 20, y + h - 22);
+    ctx.textAlign = 'left';
+  }
+
+  ctx.restore();
+}
+
+/** 코스가 없을 때의 우아한 폴백 (스타디움 트랙 모티프) */
+function drawCourseFallback(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  P: CardPalette
+): void {
+  ctx.save();
+  rrPath(ctx, x, y, w, h, 16);
+  ctx.clip();
+  ctx.fillStyle = P.dark ? 'rgba(255,255,255,0.02)' : 'rgba(255,255,255,0.5)';
+  ctx.fillRect(x, y, w, h);
+
+  const cx = x + w / 2;
+  const cy = y + h / 2;
+  for (let i = 0; i < 5; i++) {
+    const inset = 26 + i * 18;
+    ctx.strokeStyle = P.track;
+    ctx.lineWidth = 1;
+    rrPath(ctx, x + inset, y + inset * 0.6, w - inset * 2, h - inset * 1.2, Math.min(w, h) * 0.32);
+    ctx.stroke();
+  }
+  ctx.beginPath();
+  ctx.arc(cx, cy - 16, 4, 0, Math.PI * 2);
+  ctx.fillStyle = P.accent;
+  ctx.fill();
+
+  setFont(ctx, 600, 11, FONT_MONO, 3);
+  ctx.fillStyle = P.muted;
+  ctx.textAlign = 'center';
+  ctx.fillText('GPS COURSE', cx, cy + 6);
+  setFont(ctx, 500, 10, FONT_MONO, 0.6);
+  ctx.fillStyle = P.muted;
+  ctx.globalAlpha = 0.75;
+  ctx.fillText('코스 데이터 없음', cx, cy + 24);
+  ctx.globalAlpha = 1;
+  ctx.textAlign = 'left';
+  ctx.restore();
+}
+
+/** 메인 코스 맵 패널 */
+function drawMapPanel(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  route: ShareRouteData | undefined,
+  P: CardPalette,
+  mapImg: HTMLImageElement | null
+): void {
+  ctx.save();
+  rrPath(ctx, x, y, w, h, 16);
+  ctx.clip();
+
+  if (!route) {
+    drawCourseFallback(ctx, x, y, w, h, P);
+    ctx.restore();
+    return;
+  }
+
+  ctx.fillStyle = P.mapBase;
+  ctx.fillRect(x, y, w, h);
+
+  if (route.mapUrl && mapImg && mapImg.naturalWidth > 0) {
+    const s = Math.max(w / mapImg.naturalWidth, h / mapImg.naturalHeight);
+    const dw = mapImg.naturalWidth * s;
+    const dh = mapImg.naturalHeight * s;
+    ctx.globalAlpha = 1;
+    ctx.drawImage(mapImg, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh);
+    ctx.fillStyle = P.mapWash;
+    ctx.fillRect(x, y, w, h);
+  } else {
+    // 벡터 폴백: 그리드 + 등고선 느낌
+    ctx.strokeStyle = P.dark ? 'rgba(255,255,255,0.06)' : 'rgba(20,20,20,0.07)';
+    ctx.lineWidth = 1;
+    const step = 44;
+    for (let gx = x + step; gx < x + w; gx += step) {
+      ctx.beginPath();
+      ctx.moveTo(gx + 0.5, y);
+      ctx.lineTo(gx + 0.5, y + h);
+      ctx.stroke();
+    }
+    for (let gy = y + step; gy < y + h; gy += step) {
+      ctx.beginPath();
+      ctx.moveTo(x, gy + 0.5);
+      ctx.lineTo(x + w, gy + 0.5);
+      ctx.stroke();
+    }
+    for (let i = 0; i < 3; i++) {
+      ctx.beginPath();
+      ctx.strokeStyle = P.dark ? 'rgba(255,255,255,0.045)' : 'rgba(20,20,20,0.05)';
+      for (let sx = x - 40; sx <= x + w + 40; sx += 8) {
+        const t = (sx - x) / w;
+        const py = y + h * (0.28 + i * 0.2) + Math.sin(t * Math.PI * 2 + i * 1.7) * h * 0.06;
+        if (sx === x - 40) ctx.moveTo(sx, py);
+        else ctx.lineTo(sx, py);
+      }
+      ctx.stroke();
+    }
+  }
+
+  drawRoutePath(ctx, x, y, w, h, route, P);
+  drawMapChrome(ctx, x, y, w, h, route, P);
+
+  // 패널 테두리
+  ctx.restore();
+  ctx.save();
+  rrPath(ctx, x + 0.5, y + 0.5, w - 1, h - 1, 16);
+  ctx.strokeStyle = P.hair;
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  ctx.restore();
+}
+
+/** 고도 프로파일 */
+function drawElevation(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  route: ShareRouteData,
+  P: CardPalette
+): void {
+  const vals = route.elev || [];
+  if (vals.length < 2) return;
+
+  setFont(ctx, 500, 9, FONT_MONO, 2);
+  ctx.fillStyle = P.muted;
+  ctx.fillText('ELEVATION', x, y);
+  setFont(ctx, 500, 9, FONT_MONO, 0.8);
+  ctx.textAlign = 'right';
+  ctx.fillText(`${route.eleMin}–${route.eleMax} m`, x + w, y);
+  ctx.textAlign = 'left';
+
+  const top = y + 18;
+  const base = y + h;
+  const drawPts = vals.map((v, i) => ({
+    x: x + (i / (vals.length - 1)) * w,
+    y: base - 4 - v * (base - top - 6),
+  }));
+
+  ctx.beginPath();
+  drawPts.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+  ctx.lineTo(x + w, base);
+  ctx.lineTo(x, base);
+  ctx.closePath();
+  ctx.fillStyle = P.accentSoft;
+  ctx.fill();
+
+  ctx.beginPath();
+  drawPts.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+  ctx.strokeStyle = P.accent;
+  ctx.lineWidth = 1.8;
+  ctx.stroke();
+
+  hairline(ctx, x, base, x + w, P.hair, 1);
+}
+
+/** 공유 카드 렌더러 (세로형 모바일 중심) */
+function renderShareCard(
+  canvas: HTMLCanvasElement,
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  baseH: number,
+  d: ShareCardData,
+  format: ShareFormat,
+  theme: 'editorial' | 'street',
+  mapImg: HTMLImageElement | null
+): void {
+  const street = theme === 'street';
+  const P = street ? ST_PALETTE : ED_PALETTE;
+  const compact = format === 'square';
+  const scale = compact ? 1 : format === 'portrait' ? 1.04 : 1.1;
+  const pad = Math.round(compact ? 64 : 76);
+  const avail = width - pad * 2;
 
   ctx.textBaseline = 'top';
   ctx.textAlign = 'left';
 
-  // header
-  ctx.fillStyle = ST.acid;
-  ctx.fillRect(pad, headerTop + 2, 9, 9);
-  setFont(ctx, 500, 14, FONT_MONO, 2.4);
-  ctx.fillStyle = ST.ink;
-  ctx.fillText(d.dateMeta ? 'RUN LOG' : 'RUN LOG', pad + 20, headerTop);
+  // ── 타이포 측정
+  const titleSize = Math.round((compact ? 44 : street ? 60 : 56) * scale);
+  const titleFit = fitFont(ctx, d.title, avail, titleSize, street ? 800 : 700, FONT_DISPLAY, -1.6, 20);
+  const titleH = Math.round(titleFit * 1.04);
+
+  const heroSize = Math.round((compact ? 112 : street ? 160 : 144) * scale);
+  const heroNumH = Math.round(heroSize * 0.78);
+  setFont(ctx, street ? 800 : 700, heroSize, FONT_DISPLAY, -heroSize * 0.04);
+  const distW = ctx.measureText(d.distance).width;
+  const sideValue = Math.round((compact ? 22 : 29) * scale);
+  const sideRowH = 11 + 8 + Math.round(sideValue * 0.8);
+  const sideH = d.heroRows.length
+    ? d.heroRows.length * sideRowH + (d.heroRows.length - 1) * 12
+    : 0;
+  const heroH = Math.max(12 + 12 + heroNumH + 6, sideH);
+
+  // ── 지표
+  const cols = d.metrics.length >= 4 ? 2 : Math.max(1, d.metrics.length);
+  const rows = Math.ceil(d.metrics.length / cols);
+  const valueSize = Math.round((compact ? 24 : 32) * scale);
+  const hasNote = d.metrics.some((m) => !!m.note);
+  const cellH = 12 + 9 + Math.round(valueSize * 0.82) + (hasNote ? 16 : 0);
+  const rowGap = Math.round(20 * scale);
+  const metricsH = rows ? rows * cellH + (rows - 1) * rowGap : 0;
+
+  // ── 메모
+  let noteLines: string[] = [];
+  if (d.notes && !compact) {
+    setFont(ctx, 400, 19, FONT_SERIF, 0);
+    noteLines = wrapLines(ctx, d.notes, avail - 2, format === 'story' ? 3 : 2);
+  }
+  const noteH = noteLines.length ? 18 + noteLines.length * 27 : 0;
+
+  const showElev = !!(
+    d.route &&
+    d.route.elev &&
+    d.route.elev.length > 1 &&
+    d.route.eleMax - d.route.eleMin >= 4 &&
+    !compact
+  );
+  const elevH = showElev ? 50 : 0;
+
+  const baseGaps = [26, 28, 26, 24, 18, 24, 28, 24, 22].map((g) =>
+    Math.round(g * (compact ? 0.72 : 1))
+  );
+  const captionH = 24;
+  const maxPanelH = Math.min(
+    Math.round(avail / MAP_ASPECT),
+    format === 'portrait' ? 640 : format === 'story' ? 760 : 430
+  );
+
+  const compute = (panelH: number, gaps: number[]) => {
+    let y = Math.round(pad * 0.66);
+    const headerTop = y;
+    y += 17;
+    const rule1Y = y;
+    y = rule1Y + 1 + gaps[0];
+    const titleTop = y;
+    y += titleH;
+    y += gaps[1];
+    const heroTop = y;
+    y += heroH;
+    y += gaps[2];
+    const rule2Y = y;
+    y = rule2Y + 1 + gaps[3];
+    const captionTop = y;
+    y += captionH;
+    const panelTop = y;
+    y += panelH;
+    let elevTop = 0;
+    if (showElev) {
+      y += gaps[4];
+      elevTop = y;
+      y += elevH;
+    }
+    y += gaps[5];
+    const rule3Y = y;
+    y = rule3Y + 1 + gaps[6];
+    const metricsTop = y;
+    y += metricsH;
+    let memoTop = 0;
+    if (noteH) {
+      y += gaps[7];
+      memoTop = y;
+      y += noteH;
+    }
+    y += gaps[8];
+    const footerRuleY = y;
+    const footerTextY = footerRuleY + 15;
+    const height = footerTextY + 14 + Math.round(pad * 0.62);
+    return {
+      headerTop,
+      rule1Y,
+      titleTop,
+      heroTop,
+      rule2Y,
+      captionTop,
+      panelTop,
+      elevTop,
+      rule3Y,
+      metricsTop,
+      memoTop,
+      footerRuleY,
+      footerTextY,
+      panelH,
+      height,
+    };
+  };
+
+  let gaps = [...baseGaps];
+  let panelH = maxPanelH;
+  let L = compute(panelH, gaps);
+
+  if (L.height > baseH) {
+    const shrink = Math.min(L.height - baseH, Math.max(0, panelH - 220));
+    if (shrink > 0) {
+      panelH -= shrink;
+      L = compute(panelH, gaps);
+    }
+  }
+  if (L.height < baseH) {
+    const slack = baseH - L.height;
+    const add = Math.floor(slack / gaps.length);
+    if (add > 0) {
+      gaps = gaps.map((g) => g + add);
+      L = compute(panelH, gaps);
+    }
+  }
+
+  const height = Math.max(baseH, L.height);
+  canvas.width = width;
+  canvas.height = height;
+
+  // ── 배경
+  ctx.fillStyle = P.bg;
+  ctx.fillRect(0, 0, width, height);
+  if (!street) {
+    const wash = ctx.createLinearGradient(0, 0, width * 0.55, height);
+    wash.addColorStop(0, 'rgba(255,255,255,0.6)');
+    wash.addColorStop(1, 'rgba(233,227,215,0.42)');
+    ctx.fillStyle = wash;
+    ctx.fillRect(0, 0, width, height);
+    grain(ctx, width, height, '#3B3226', 0.05);
+    ctx.fillStyle = P.accent;
+    ctx.fillRect(0, 0, width, 6);
+  } else {
+    ctx.save();
+    ctx.strokeStyle = 'rgba(255,255,255,0.028)';
+    ctx.lineWidth = 1;
+    for (let gx = pad; gx <= width - pad; gx += 52) {
+      ctx.beginPath();
+      ctx.moveTo(gx + 0.5, 0);
+      ctx.lineTo(gx + 0.5, height);
+      ctx.stroke();
+    }
+    for (let gy = 0; gy <= height; gy += 52) {
+      ctx.beginPath();
+      ctx.moveTo(0, gy + 0.5);
+      ctx.lineTo(width, gy + 0.5);
+      ctx.stroke();
+    }
+    ctx.restore();
+    grain(ctx, width, height, '#FFFFFF', 0.03);
+  }
+
+  ctx.textBaseline = 'top';
+  ctx.textAlign = 'left';
+
+  // ── 헤더
+  if (street) {
+    ctx.fillStyle = P.accent;
+    ctx.fillRect(pad, L.headerTop + 2, 9, 9);
+    setFont(ctx, 500, 13, FONT_MONO, 2.4);
+    ctx.fillStyle = P.ink;
+    ctx.fillText('RUN LOG', pad + 20, L.headerTop);
+  } else {
+    setFont(ctx, 600, 14, FONT_MONO, 3.4);
+    ctx.fillStyle = P.ink;
+    ctx.fillText('PACEMASTER', pad, L.headerTop);
+  }
   if (d.dateMeta) {
-    setFont(ctx, 500, 14, FONT_MONO, 2.4);
-    ctx.fillStyle = ST.muted;
+    setFont(ctx, 500, 11, FONT_MONO, 1.4);
+    ctx.fillStyle = P.muted;
     ctx.textAlign = 'right';
-    ctx.fillText(d.dateMeta, width - pad, headerTop);
+    ctx.fillText(d.dateMeta, width - pad, L.headerTop + 2);
     ctx.textAlign = 'left';
   }
-  hairline(ctx, pad, rule1Y, width - pad, ST.hair, 2);
+  hairline(ctx, pad, L.rule1Y, width - pad, P.hair, street ? 2 : 1);
+  if (!street) {
+    ctx.fillStyle = P.accent;
+    ctx.fillRect(pad, L.rule1Y - 1, 24, 3);
+  }
 
-  // title
-  setFont(ctx, 800, titleFit, FONT_DISPLAY, -1.8);
-  ctx.fillStyle = ST.ink;
-  ctx.fillText(d.title, pad, titleTop);
+  // ── 제목
+  setFont(ctx, street ? 800 : 700, titleFit, FONT_DISPLAY, -1.6);
+  ctx.fillStyle = P.ink;
+  ctx.fillText(d.title, pad, L.titleTop);
 
-  // hero distance
-  setFont(ctx, 500, 10, FONT_MONO, 4);
-  ctx.fillStyle = ST.muted;
-  ctx.fillText('DISTANCE', pad, heroTop);
+  // ── 거리 히어로
+  setFont(ctx, 500, 10, FONT_MONO, street ? 4 : 3);
+  ctx.fillStyle = P.muted;
+  ctx.fillText('DISTANCE', pad, L.heroTop);
 
-  const heroNumTop = heroTop + heroLabelH + 14;
-  setFont(ctx, 800, heroSize, FONT_DISPLAY, -heroSize * 0.04);
-  ctx.fillStyle = ST.ink;
+  const heroNumTop = L.heroTop + 24;
+  setFont(ctx, street ? 800 : 700, heroSize, FONT_DISPLAY, -heroSize * 0.04);
+  ctx.fillStyle = P.ink;
   ctx.fillText(d.distance, pad, heroNumTop);
-  setFont(ctx, 700, Math.round(30 * scale), FONT_DISPLAY, 1);
-  ctx.fillStyle = ST.acid;
-  ctx.fillText('KM', pad + distW + 12, heroNumTop + heroNumH - Math.round(30 * scale * 0.72));
+  const unitSize = Math.round((compact ? 22 : 28) * scale);
+  setFont(ctx, street ? 700 : 500, unitSize, street ? FONT_DISPLAY : FONT_SANS, 0);
+  ctx.fillStyle = street ? P.accent : P.muted;
+  ctx.fillText(street ? 'KM' : 'km', pad + distW + 12, heroNumTop + heroNumH - Math.round(unitSize * 0.72));
 
-  ctx.fillStyle = ST.acid;
-  ctx.fillRect(pad, heroNumTop + heroNumH + 6, Math.round(76 * scale), 6);
+  if (street) {
+    ctx.fillStyle = P.accent;
+    ctx.fillRect(pad, heroNumTop + heroNumH + 6, Math.round(74 * scale), 5);
+  }
 
-  // hero side specs
-  let sy = heroTop;
+  // ── 우측 지표 (시간·페이스)
+  let sy = L.heroTop;
   d.heroRows.forEach((r, i) => {
-    setFont(ctx, 500, 10, FONT_MONO, 2.6);
-    ctx.fillStyle = ST.muted;
+    setFont(ctx, 500, 9.5, FONT_MONO, 2.4);
+    ctx.fillStyle = P.muted;
     ctx.textAlign = 'right';
     ctx.fillText(r.labelEn, width - pad, sy);
-    setFont(ctx, 700, Math.round(30 * scale), FONT_DISPLAY, -0.5);
-    ctx.fillStyle = ST.ink;
+    setFont(ctx, 700, sideValue, FONT_DISPLAY, -0.5);
+    ctx.fillStyle = P.ink;
     ctx.fillText(r.value, width - pad, sy + 14);
     ctx.textAlign = 'left';
-    if (i < d.heroRows.length - 1) {
-      hairline(ctx, width - pad - 210, sy + sideRowH - 4, width - pad, ST.hair, 1);
+    if (street && i < d.heroRows.length - 1) {
+      hairline(ctx, width - pad - 200, sy + sideRowH - 4, width - pad, P.hair, 1);
     }
-    sy += sideRowH + 16;
+    sy += sideRowH + 12;
   });
 
-  hairline(ctx, pad, rule2Y, width - pad, ST.hair, 1);
+  hairline(ctx, pad, L.rule2Y, width - pad, P.hair, 1);
 
-  // spec table (full-width spec sheet rows)
-  if (specRows) {
-    d.metrics.forEach((m, i) => {
-      const ry = specTop + i * specRowH;
-
-      setFont(ctx, 500, 10, FONT_MONO, 2.2);
-      ctx.fillStyle = ST.muted;
-      ctx.fillText(m.labelEn, pad, ry + 15);
-      const labelW = ctx.measureText(m.labelEn).width;
-
-      if (m.note) {
-        setFont(ctx, 500, 9, FONT_MONO, 1.2);
-        ctx.fillStyle = ST.dim;
-        ctx.fillText(m.note, pad + labelW + 14, ry + 16);
-      }
-
-      const unitText = m.unit ? m.unit.toUpperCase() : '';
-      let unitW = 0;
-      if (unitText) {
-        setFont(ctx, 500, 11, FONT_MONO, 1.2);
-        unitW = ctx.measureText(unitText).width;
-      }
-
-      const maxW = avail - labelW - (m.note ? 96 : 16) - unitW - 32;
-      const vs = fitFont(ctx, m.value, Math.max(120, maxW), Math.round(26 * scale), 700, FONT_DISPLAY, -0.4, 11);
-
-      if (unitText) {
-        setFont(ctx, 500, 11, FONT_MONO, 1.2);
-        ctx.fillStyle = ST.muted;
-        ctx.textAlign = 'right';
-        ctx.fillText(unitText, width - pad, ry + 16);
-      }
-
-      setFont(ctx, 700, vs, FONT_DISPLAY, -0.4);
-      ctx.fillStyle = ST.ink;
-      ctx.textAlign = 'right';
-      ctx.fillText(m.value, width - pad - (unitW ? unitW + 8 : 0), ry + 12);
-      ctx.textAlign = 'left';
-
-      hairline(ctx, pad, ry + specRowH - 1, width - pad, ST.hair, 1);
-    });
-  }
-
-  // splits
-  if (d.laps.length) {
-    setFont(ctx, 500, 11, FONT_MONO, 3);
-    ctx.fillStyle = ST.acid;
-    ctx.fillText('SPLITS', pad, splitTop);
-    const fastestLap = d.laps.find((l) => l.n === d.fastestNo);
-    setFont(ctx, 500, 10, FONT_MONO, 1.2);
-    ctx.fillStyle = ST.muted;
+  // ── 코스 캡션
+  const captionTop = L.captionTop;
+  setFont(ctx, 600, 10, FONT_MONO, 2.8);
+  ctx.fillStyle = street ? P.accent : P.inkSoft;
+  ctx.fillText('COURSE MAP', pad, captionTop);
+  if (d.route) {
+    const rightMeta = d.route.points
+      ? `GPX · ${d.route.distanceKm.toFixed(2)} km`
+      : `${d.route.distanceKm.toFixed(2)} km`;
+    setFont(ctx, 500, 9.5, FONT_MONO, 1.2);
+    ctx.fillStyle = P.muted;
     ctx.textAlign = 'right';
-    ctx.fillText(
-      `${d.laps.length} LAPS${fastestLap ? `   BEST L${fastestLap.n} ${fastestLap.pace}` : ''}`,
-      width - pad,
-      splitTop + 1
-    );
+    ctx.fillText(rightMeta, width - pad, captionTop + 1);
     ctx.textAlign = 'left';
-    hairline(ctx, pad, splitTop + 22, width - pad, ST.hair, 1);
+  }
+  hairline(ctx, pad, captionTop + 17, width - pad, P.hair, 1);
+  ctx.fillStyle = P.accent;
+  ctx.fillRect(pad, captionTop + 16, 16, 3);
 
-    const laneX = pad + 44;
-    const laneW = avail - 44 - 152;
-    const rowsTop = splitTop + 22 + 10;
+  // ── 코스 맵
+  drawMapPanel(ctx, pad, L.panelTop, avail, L.panelH, d.route, P, mapImg);
 
-    d.laps.forEach((l, i) => {
-      const ry = rowsTop + i * lapRowH;
-      const midY = ry + lapRowH / 2;
-      const isBest = l.n === d.fastestNo;
+  // ── 고도
+  if (showElev && d.route && L.elevTop) {
+    drawElevation(ctx, pad, L.elevTop, avail, elevH, d.route, P);
+  }
 
-      setFont(ctx, 500, 10, FONT_MONO, 1.2);
-      ctx.fillStyle = isBest ? ST.acid : ST.dim;
-      ctx.fillText(`L${l.n.padStart(2, '0')}`, pad, midY - 6);
+  // ── 지표 그리드
+  hairline(ctx, pad, L.rule3Y, width - pad, P.hair, 1);
+  if (rows) {
+    const colW = avail / cols;
+    for (let c = 1; c < cols; c++) {
+      ctx.save();
+      ctx.strokeStyle = P.hair;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(pad + colW * c + 0.5, L.metricsTop - 2);
+      ctx.lineTo(pad + colW * c + 0.5, L.metricsTop + metricsH - 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+    d.metrics.forEach((m, i) => {
+      const col = i % cols;
+      const row = Math.floor(i / cols);
+      const cx = pad + col * colW + (col > 0 ? 24 : 0);
+      const cy = L.metricsTop + row * (cellH + rowGap);
+      const maxW = colW - (col > 0 ? 48 : 28);
 
-      ctx.fillStyle = 'rgba(255,255,255,0.07)';
-      rrPath(ctx, laneX, midY - 3, laneW, 6, 3);
-      ctx.fill();
-      ctx.fillStyle = isBest ? ST.acid : ST.bar;
-      rrPath(ctx, laneX, midY - 3, Math.max(8, laneW * lapRatio(l, d)), 6, 3);
-      ctx.fill();
+      setFont(ctx, 500, 9.5, FONT_MONO, 2.2);
+      ctx.fillStyle = P.muted;
+      ctx.fillText(m.labelEn, cx, cy);
 
-      setFont(ctx, 700, Math.round(18 * scale), FONT_DISPLAY, 0);
-      ctx.fillStyle = ST.ink;
-      ctx.textAlign = 'right';
-      ctx.fillText(l.pace, width - pad - 58, midY - 9);
+      const vSize = fitFont(
+        ctx,
+        m.value,
+        m.unit ? maxW - 42 : maxW,
+        valueSize,
+        700,
+        FONT_DISPLAY,
+        -0.5,
+        12
+      );
+      setFont(ctx, 700, vSize, FONT_DISPLAY, -0.5);
+      const vw = ctx.measureText(m.value).width;
+      ctx.fillStyle = P.ink;
+      ctx.fillText(m.value, cx, cy + 21);
 
-      if (l.hr) {
-        setFont(ctx, 500, 10, FONT_MONO, 0.4);
-        ctx.fillStyle = ST.muted;
-        ctx.fillText(`${l.hr}`, width - pad, midY - 5);
+      if (m.unit) {
+        setFont(ctx, 500, 12, FONT_SANS, 0);
+        ctx.fillStyle = P.muted;
+        ctx.fillText(m.unit, cx + vw + 6, cy + 21 + Math.round(vSize * 0.8 - 12 * 0.72));
       }
-      ctx.textAlign = 'left';
-
-      if (i < d.laps.length - 1) hairline(ctx, pad, ry + lapRowH, width - pad, ST.hair, 1);
+      if (m.note) {
+        setFont(ctx, 500, 9.5, FONT_MONO, 1);
+        ctx.fillStyle = P.muted;
+        ctx.fillText(m.note, cx, cy + 21 + Math.round(vSize * 0.82) + 4);
+      }
     });
   }
 
-  // note
-  if (d.notes && noteLines.length) {
-    setFont(ctx, 500, 10, FONT_MONO, 3);
-    ctx.fillStyle = ST.acid;
-    ctx.fillText('NOTE', pad, notesTop);
-    setFont(ctx, 400, 17, FONT_SANS, 0);
-    ctx.fillStyle = '#C7CAC4';
-    noteLines.forEach((ln, i) => ctx.fillText(ln, pad, notesTop + 20 + i * 26));
+  // ── 메모
+  if (noteH && L.memoTop) {
+    setFont(ctx, 500, 9.5, FONT_MONO, 2.8);
+    ctx.fillStyle = street ? P.accent : P.inkSoft;
+    ctx.fillText('MEMO', pad, L.memoTop);
+    hairline(ctx, pad, L.memoTop + 16, width - pad, P.hair, 1);
+    setFont(ctx, 400, 18, street ? FONT_SANS : FONT_SERIF, 0);
+    ctx.fillStyle = street ? P.inkSoft : P.inkSoft;
+    noteLines.forEach((ln, i) => ctx.fillText(ln, pad, L.memoTop + 28 + i * 27));
   }
 
-  // footer
-  hairline(ctx, pad, footerRuleY, width - pad, ST.hair, 1);
-  setFont(ctx, 500, 10, FONT_MONO, 2.6);
-  ctx.fillStyle = ST.muted;
-  ctx.fillText('PACEMASTER ATHLETIC DEPT.', pad, footerY);
+  // ── 푸터
+  hairline(ctx, pad, L.footerRuleY, width - pad, P.hair, 1);
+  setFont(ctx, 600, 11, FONT_MONO, street ? 2.4 : 2.6);
+  ctx.fillStyle = street ? P.muted : P.ink;
+  ctx.fillText(street ? 'PACEMASTER ATHLETIC DEPT.' : 'PACEMASTER', pad, L.footerTextY);
+  setFont(ctx, 500, 9.5, FONT_MONO, 1.4);
+  ctx.fillStyle = P.dark ? '#5C6168' : P.muted;
   ctx.textAlign = 'right';
-  ctx.fillStyle = ST.dim;
-  ctx.fillText('2026', width - pad, footerY);
+  ctx.fillText(street ? '2026' : 'RUN LOG', width - pad, L.footerTextY + 1);
   ctx.textAlign = 'left';
 }
 
@@ -765,6 +974,8 @@ interface TrainingShareModalProps {
   session: TrainingSession;
   vdot?: number;
   runnerTierName?: string;
+  /** GPS 코스 등 세션 필드 저장 (없으면 화면에만 반영) */
+  onUpdateSession?: (updates: Partial<TrainingSession>) => Promise<void> | void;
   onClose: () => void;
 }
 
@@ -773,18 +984,53 @@ export type LapDisplayMode = 'all' | 'first5' | 'none';
 
 export const TrainingShareModal: React.FC<TrainingShareModalProps> = ({
   session,
+  onUpdateSession,
   onClose,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [theme, setTheme] = useState<'editorial' | 'street'>('editorial');
-  const [format, setFormat] = useState<ShareFormat>('square'); // square (1080x1080), portrait (1080x1350), story (1080x1920)
+  // 모바일 세로형(9:13)을 기본값으로 — 폰에서 한 화면에 들어오는 비율
+  const [format, setFormat] = useState<ShareFormat>('portrait'); // portrait (1080x1560), square (1080x1080), story (1080x1920)
   const [copied, setCopied] = useState(false);
   const [isGenerating, setIsGenerating] = useState(false);
   const [previewDataUrl, setPreviewDataUrl] = useState<string>('');
   const [shareSupported, setShareSupported] = useState(false);
 
   const hasLaps = !!(session.laps && session.laps.length > 0);
-  const [lapDisplayMode, setLapDisplayMode] = useState<LapDisplayMode>(hasLaps ? 'all' : 'none');
+
+  // GPS 코스 (GPX) — 세션에 저장된 경로를 불러오고, 새 파일을 붙일 수 있다
+  const [routeData, setRouteData] = useState<{
+    route?: [number, number][];
+    elevation?: number[];
+    meta?: TrainingRouteMeta;
+  }>({
+    route: session.route,
+    elevation: session.routeElevation,
+    meta: session.routeMeta,
+  });
+  const [mapImg, setMapImg] = useState<HTMLImageElement | null>(null);
+  const [mapLoading, setMapLoading] = useState(false);
+  const [routeMsg, setRouteMsg] = useState('');
+
+  useEffect(() => {
+    const url = routeData.meta?.mapUrl;
+    if (!url) {
+      setMapImg(null);
+      return;
+    }
+    let alive = true;
+    const img = new Image();
+    img.onload = () => {
+      if (alive) setMapImg(img);
+    };
+    img.onerror = () => {
+      if (alive) setMapImg(null);
+    };
+    img.src = url;
+    return () => {
+      alive = false;
+    };
+  }, [routeData.meta?.mapUrl]);
 
   // Clean training title by removing duplicate/redundant distance in parenthesis like (10.05km) or (10km)
   const cleanTitle = useMemo(() => {
@@ -803,26 +1049,60 @@ export const TrainingShareModal: React.FC<TrainingShareModalProps> = ({
     shoe: !!session.shoeName, // 착용 러닝화
     calories: false, // 소모 칼로리
     date: true, // 날짜 표시
-    laps: hasLaps, // 랩 스플릿
     notes: !!session.notes, // 훈련 메모
   });
 
   const toggleMetric = (key: keyof typeof selectedMetrics) => {
-    setSelectedMetrics((prev) => {
-      const nextVal = !prev[key];
-      if (key === 'laps') {
-        setLapDisplayMode(nextVal ? 'all' : 'none');
-      }
-      return { ...prev, [key]: nextVal };
-    });
+    setSelectedMetrics((prev) => ({ ...prev, [key]: !prev[key] }));
   };
 
-  const handleSetLapDisplayMode = (mode: LapDisplayMode) => {
-    setLapDisplayMode(mode);
-    setSelectedMetrics((prev) => ({
-      ...prev,
-      laps: mode !== 'none',
-    }));
+  const handleGpxFile = async (file: File) => {
+    setRouteMsg('');
+    setMapLoading(true);
+    try {
+      const allowed = await verifyRunnerSecurityKey('GPS 코스 저장');
+      if (!allowed) return;
+      const text = await file.text();
+      const parsed = parseGpx(text);
+      const simplified = resampleRoute(parsed.points, parsed.elevation, 160);
+      const map = await buildRouteMap(simplified.points);
+      const idMatch = /activity[_-]?(\d{5,})/i.exec(file.name);
+      const meta: TrainingRouteMeta = {
+        source: 'garmin',
+        activityId: idMatch ? idMatch[1] : undefined,
+        name: parsed.name,
+        distanceKm: Math.round(parsed.distanceKm * 100) / 100,
+        elevationGainM: parsed.elevationGainM,
+        minElevM: parsed.minElevM,
+        maxElevM: parsed.maxElevM,
+        points: simplified.points.length,
+        mapUrl: map?.dataUrl,
+        mapBBox: map?.bbox,
+        attribution: map?.attribution || '© OpenStreetMap contributors',
+        importedAt: new Date().toISOString(),
+      };
+      const next = { route: simplified.points, elevation: simplified.elevation, meta };
+      setRouteData(next);
+      if (onUpdateSession) await onUpdateSession(next);
+      setRouteMsg(
+        map
+          ? '코스와 지도를 저장했습니다.'
+          : '코스를 저장했습니다. (지도 타일을 받지 못해 벡터 코스로 표시)'
+      );
+    } catch (err) {
+      setRouteMsg(err instanceof Error ? err.message : 'GPX 파일을 읽지 못했습니다.');
+    } finally {
+      setMapLoading(false);
+    }
+  };
+
+  const handleRemoveRoute = async () => {
+    const allowed = await verifyRunnerSecurityKey('GPS 코스 제거');
+    if (!allowed) return;
+    const next = { route: undefined, elevation: undefined, meta: undefined };
+    setRouteData(next);
+    if (onUpdateSession) await onUpdateSession(next);
+    setRouteMsg('코스를 제거했습니다.');
   };
 
   useEffect(() => {
@@ -872,32 +1152,75 @@ export const TrainingShareModal: React.FC<TrainingShareModalProps> = ({
       ? weekdayNames[new Date(yy, mm - 1, dd).getDay()]
       : '';
 
-    // 아주 짧은 마지막 조각(예: 0.03km)은 스플릿 그래프에서 제외
+    // 가장 빠른 랩 한 줄만 (상세 스플릿은 카드에서 제외)
     const allLaps = (session.laps || []).filter((l) => (l.distanceKm ?? 1) >= 0.2);
-    const shownLaps = selectedMetrics.laps && lapDisplayMode === 'first5' ? allLaps.slice(0, 5) : allLaps;
-    const laps: ShareLapData[] =
-      selectedMetrics.laps && lapDisplayMode !== 'none'
-        ? shownLaps.map((l) => ({
-            n: String(l.lap),
-            pace: l.avgPace,
-            sec: paceToSec(l.avgPace),
-            hr: l.avgHr,
-            km: l.distanceKm,
-          }))
-        : [];
-
-    let fastSec = 0;
-    let slowSec = 0;
-    let fastestNo = '';
-    allLaps.forEach((l) => {
+    const best = allLaps.reduce<{ lap: string; pace: string; sec: number } | null>((acc, l) => {
       const s = paceToSec(l.avgPace);
-      if (s <= 0) return;
-      if (!fastSec || s < fastSec) {
-        fastSec = s;
-        fastestNo = String(l.lap);
+      if (s <= 0) return acc;
+      return !acc || s < acc.sec ? { lap: String(l.lap), pace: l.avgPace, sec: s } : acc;
+    }, null);
+
+    // ── GPS 코스 (경로 → 패널 정규화 좌표)
+    let route: ShareRouteData | undefined;
+    const routePts = routeData.route;
+    if (routePts && routePts.length > 1) {
+      let minLat: number;
+      let maxLat: number;
+      let minLon: number;
+      let maxLon: number;
+      const mb = routeData.meta?.mapBBox;
+      if (mb) {
+        [minLat, minLon, maxLat, maxLon] = mb;
+      } else {
+        const lats = routePts.map((p) => p[0]);
+        const lons = routePts.map((p) => p[1]);
+        const dLat = Math.max(0.0015, (Math.max(...lats) - Math.min(...lats)) * 0.1);
+        const dLon = Math.max(0.0015, (Math.max(...lons) - Math.min(...lons)) * 0.1);
+        minLat = Math.min(...lats) - dLat;
+        maxLat = Math.max(...lats) + dLat;
+        minLon = Math.min(...lons) - dLon;
+        maxLon = Math.max(...lons) + dLon;
       }
-      if (s > slowSec) slowSec = s;
-    });
+      const my0 = mercY(minLat);
+      const my1 = mercY(maxLat);
+      const yOf = (lat: number) => (my1 - mercY(lat)) / (my1 - my0 || 1);
+      const xOf = (lng: number) => (lng - minLon) / (maxLon - minLon || 1);
+      const pts = routePts.map((p) => ({ x: xOf(p[1]), y: yOf(p[0]) }));
+
+      const kmMarks: { x: number; y: number; km: number }[] = [];
+      let cum = 0;
+      let nextKm = 1;
+      for (let i = 1; i < routePts.length; i++) {
+        cum += haversineM(routePts[i - 1], routePts[i]);
+        while (pts[i] && cum >= nextKm * 1000) {
+          kmMarks.push({ x: pts[i].x, y: pts[i].y, km: nextKm });
+          nextKm += 1;
+        }
+      }
+
+      const ele = routeData.elevation && routeData.elevation.length > 1 ? routeData.elevation : [];
+      const eleMin = ele.length ? Math.min(...ele) : routeData.meta?.minElevM ?? 0;
+      const eleMax = ele.length ? Math.max(...ele) : routeData.meta?.maxElevM ?? 0;
+      const eleSpan = eleMax - eleMin;
+
+      route = {
+        mapUrl: routeData.meta?.mapUrl,
+        pts,
+        kmMarks,
+        start: pts[0],
+        finish: pts[pts.length - 1],
+        looped: haversineM(routePts[0], routePts[routePts.length - 1]) < 150,
+        widthM:
+          (maxLon - minLon) * 111320 * Math.cos((((minLat + maxLat) / 2) * Math.PI) / 180),
+        elev: ele.map((v) => (eleSpan > 0 ? (v - eleMin) / eleSpan : 0.5)),
+        eleMin: Math.round(eleMin),
+        eleMax: Math.round(eleMax),
+        gainM: routeData.meta?.elevationGainM || 0,
+        attribution: routeData.meta?.attribution || '© OpenStreetMap contributors',
+        distanceKm: routeData.meta?.distanceKm || session.totalDistanceKm,
+        points: routeData.meta?.points || routePts.length,
+      };
+    }
 
     const metrics: ShareMetricData[] = [];
     if (selectedMetrics.hr) {
@@ -937,6 +1260,16 @@ export const TrainingShareModal: React.FC<TrainingShareModalProps> = ({
         unit: 'kcal',
       });
     }
+    if (best) {
+      metrics.push({
+        key: 'bestlap',
+        label: '최고 랩',
+        labelEn: 'BEST LAP',
+        value: best.pace,
+        unit: '',
+        note: `L${best.lap}`,
+      });
+    }
 
     const heroRows: { labelEn: string; value: string }[] = [];
     if (selectedMetrics.time) heroRows.push({ labelEn: 'TOTAL TIME', value: session.totalTime });
@@ -954,12 +1287,9 @@ export const TrainingShareModal: React.FC<TrainingShareModalProps> = ({
       shoe: session.shoeName || '',
       calories: `${Math.round(session.totalDistanceKm * 64)} kcal`,
       notes: selectedMetrics.notes && session.notes ? session.notes : '',
-      laps,
-      fastestNo,
-      fastSec,
-      slowSec,
       heroRows,
       metrics,
+      route,
     };
   };
 
@@ -971,14 +1301,10 @@ export const TrainingShareModal: React.FC<TrainingShareModalProps> = ({
     if (!ctx) return;
 
     const width = 1080;
-    const baseHeight = format === 'square' ? 1080 : format === 'portrait' ? 1350 : 1920;
+    const baseHeight = format === 'square' ? 1080 : format === 'portrait' ? 1560 : 1920;
     const data = buildCardData();
 
-    if (theme === 'street') {
-      renderStreetCard(canvas, ctx, width, baseHeight, data, format);
-    } else {
-      renderEditorialCard(canvas, ctx, width, baseHeight, data, format);
-    }
+    renderShareCard(canvas, ctx, width, baseHeight, data, format, theme, mapImg);
 
     setPreviewDataUrl(canvas.toDataURL('image/png'));
   };
@@ -1008,7 +1334,7 @@ export const TrainingShareModal: React.FC<TrainingShareModalProps> = ({
   // Render on mount and state changes
   useEffect(() => {
     renderCard();
-  }, [theme, format, session, selectedMetrics, lapDisplayMode, cleanTitle]);
+  }, [theme, format, session, selectedMetrics, cleanTitle, routeData, mapImg]);
 
   // Handle Download PNG
   const handleDownload = () => {
@@ -1090,13 +1416,7 @@ export const TrainingShareModal: React.FC<TrainingShareModalProps> = ({
 
   // Copy Summary Text to Clipboard
   const handleCopyText = async () => {
-    const lapsSummary =
-      selectedMetrics.laps && lapDisplayMode !== 'none' && session.laps && session.laps.length > 0
-        ? `📊 랩 스플릿(${lapDisplayMode === 'all' ? `총 ${session.laps.length}개 전체` : '5개 요약'}):\n` +
-          (lapDisplayMode === 'all' ? session.laps : session.laps.slice(0, 5))
-            .map((l) => `  · L${l.lap}: ${l.avgPace}/km (${l.avgHr || '-'}bpm)`)
-            .join('\n')
-        : '';
+    const lapsSummary = '';
 
     const parts = [
       `🏃‍♂️ [PaceMaster : Go FASTER]`,
@@ -1193,7 +1513,7 @@ export const TrainingShareModal: React.FC<TrainingShareModalProps> = ({
               <span className="flex items-center gap-1.5">
                 <Sparkles className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" />
                 <span>
-                  미리보기 ({format === 'square' ? '1:1 피드 1080x1080' : format === 'portrait' ? '4:5 인스타 피드 1080x1350' : '9:16 스토리 1080x1920'})
+                  미리보기 ({format === 'square' ? '1:1 피드 1080x1080' : format === 'portrait' ? '9:13 모바일 세로 1080x1560' : '9:16 스토리 1080x1920'})
                 </span>
               </span>
               <span className="text-emerald-800 dark:text-emerald-400 font-mono font-semibold">실시간 미리보기</span>
@@ -1244,8 +1564,8 @@ export const TrainingShareModal: React.FC<TrainingShareModalProps> = ({
                         : 'bg-white dark:bg-stone-800 text-stone-600 dark:text-stone-300 border-stone-200 dark:border-stone-700 hover:border-stone-300 dark:hover:border-stone-600'
                     }`}
                   >
-                    <span>4:5 세로</span>
-                    <span className="text-[10px] font-normal opacity-80">(인스타 피드)</span>
+                    <span>9:13 세로</span>
+                    <span className="text-[10px] font-normal opacity-80">(모바일 최적)</span>
                   </button>
                   <button
                     type="button"
@@ -1302,65 +1622,73 @@ export const TrainingShareModal: React.FC<TrainingShareModalProps> = ({
                 </div>
               </div>
 
-              {/* 3. Laps Options */}
-              {hasLaps && (
-                <div className="p-3 rounded-xl bg-stone-50 dark:bg-stone-850 border border-stone-200 dark:border-stone-750">
-                  <label className="block text-xs font-bold text-stone-800 dark:text-stone-200 mb-1.5 flex items-center justify-between">
-                    <span className="flex items-center gap-1.5">
-                      <BarChart2 className="w-3.5 h-3.5 text-rose-800 dark:text-rose-400" />
-                      <span>3️⃣ 랩 스플릿 구간 표시 ({session.laps.length}개 랩)</span>
-                    </span>
-                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-rose-100 dark:bg-rose-950 text-rose-900 dark:text-rose-300 border border-rose-300 dark:border-rose-800 font-bold">
-                      {lapDisplayMode === 'all'
-                        ? '전체 표시'
-                        : lapDisplayMode === 'first5'
-                        ? '5개 요약'
-                        : '미포함(안넣기)'}
+              {/* 3. GPS 코스 (GPX) */}
+              <div className="p-3 rounded-xl bg-stone-50 dark:bg-stone-850 border border-stone-200 dark:border-stone-750">
+                <label className="block text-xs font-bold text-stone-800 dark:text-stone-200 mb-1.5 flex items-center justify-between gap-2">
+                  <span className="flex items-center gap-1.5">
+                    <MapIcon className="w-3.5 h-3.5 text-rose-800 dark:text-rose-400" />
+                    <span>3️⃣ GPS 코스 (지도)</span>
+                  </span>
+                  <span className="text-[10px] px-2 py-0.5 rounded-full bg-rose-100 dark:bg-rose-950 text-rose-900 dark:text-rose-300 border border-rose-300 dark:border-rose-800 font-bold whitespace-nowrap">
+                    {routeData.route
+                      ? `코스 ${(routeData.meta?.distanceKm ?? session.totalDistanceKm).toFixed(2)}km · ${routeData.route.length}점`
+                      : '미연결'}
+                  </span>
+                </label>
+                <p className="text-[11px] text-stone-500 dark:text-stone-400 mb-2">
+                  가민 커넥트에서 내보낸 .gpx 파일을 열면 카드에 코스 지도가 그려집니다.
+                </p>
+                <div className="flex gap-1.5">
+                  <label
+                    className={`flex-1 py-2 px-2 rounded-xl text-xs font-bold border text-center cursor-pointer transition-all flex items-center justify-center gap-1.5 ${
+                      mapLoading
+                        ? 'bg-stone-100 dark:bg-stone-800 text-stone-400 border-stone-200 dark:border-stone-700 pointer-events-none'
+                        : 'bg-white dark:bg-stone-800 text-stone-700 dark:text-stone-200 border-stone-300 dark:border-stone-600 hover:border-emerald-500'
+                    }`}
+                  >
+                    <input
+                      type="file"
+                      accept=".gpx,application/gpx+xml"
+                      className="hidden"
+                      onChange={(e) => {
+                        const f = e.target.files?.[0];
+                        if (f) handleGpxFile(f);
+                        e.target.value = '';
+                      }}
+                    />
+                    {mapLoading ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Upload className="w-3.5 h-3.5" />
+                    )}
+                    <span>
+                      {mapLoading
+                        ? '지도 생성 중…'
+                        : routeData.route
+                        ? 'GPX 다시 불러오기'
+                        : 'GPX 파일 불러오기'}
                     </span>
                   </label>
-                  <p className="text-[11px] text-stone-500 dark:text-stone-400 mb-2">
-                    모든 랩을 빠짐없이 다 넣거나, 5개만 요약하거나, 아예 안 넣을 수 있습니다.
-                  </p>
-                  <div className="grid grid-cols-3 gap-1.5">
+                  {routeData.route && (
                     <button
                       type="button"
-                      onClick={() => handleSetLapDisplayMode('all')}
-                      className={`py-2 px-1 rounded-xl text-xs font-bold border transition-all cursor-pointer flex flex-col items-center justify-center text-center gap-0.5 ${
-                        lapDisplayMode === 'all'
-                          ? 'bg-emerald-100 dark:bg-emerald-950 text-emerald-900 dark:text-emerald-300 border-emerald-400 dark:border-emerald-700 shadow-2xs'
-                          : 'bg-white dark:bg-stone-800 text-stone-600 dark:text-stone-300 border-stone-200 dark:border-stone-700 hover:border-stone-300 dark:hover:border-stone-600'
-                      }`}
+                      onClick={handleRemoveRoute}
+                      title="코스 제거"
+                      className="px-3 py-2 rounded-xl text-xs font-bold border bg-white dark:bg-stone-800 text-stone-500 dark:text-stone-400 border-stone-300 dark:border-stone-600 hover:text-rose-700 hover:border-rose-400 transition-all cursor-pointer"
                     >
-                      <span>전체 랩 표시</span>
-                      <span className="text-[10px] font-normal opacity-80">({session.laps.length}개 모두)</span>
+                      <Trash2 className="w-3.5 h-3.5" />
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => handleSetLapDisplayMode('first5')}
-                      className={`py-2 px-1 rounded-xl text-xs font-bold border transition-all cursor-pointer flex flex-col items-center justify-center text-center gap-0.5 ${
-                        lapDisplayMode === 'first5'
-                          ? 'bg-emerald-100 dark:bg-emerald-950 text-emerald-900 dark:text-emerald-300 border-emerald-400 dark:border-emerald-700 shadow-2xs'
-                          : 'bg-white dark:bg-stone-800 text-stone-600 dark:text-stone-300 border-stone-200 dark:border-stone-700 hover:border-stone-300 dark:hover:border-stone-600'
-                      }`}
-                    >
-                      <span>주요 5개 랩</span>
-                      <span className="text-[10px] font-normal opacity-80">(5개 요약)</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleSetLapDisplayMode('none')}
-                      className={`py-2 px-1 rounded-xl text-xs font-bold border transition-all cursor-pointer flex flex-col items-center justify-center text-center gap-0.5 ${
-                        lapDisplayMode === 'none'
-                          ? 'bg-rose-100 dark:bg-rose-950 text-rose-900 dark:text-rose-300 border-rose-300 dark:border-rose-800 shadow-2xs'
-                          : 'bg-white dark:bg-stone-800 text-stone-600 dark:text-stone-300 border-stone-200 dark:border-stone-700 hover:border-stone-300 dark:hover:border-stone-600'
-                      }`}
-                    >
-                      <span>표시 안 함</span>
-                      <span className="text-[10px] font-normal opacity-80">(구간 제외)</span>
-                    </button>
-                  </div>
+                  )}
                 </div>
-              )}
+                {routeMsg && (
+                  <p className="text-[11px] mt-1.5 text-emerald-800 dark:text-emerald-400">{routeMsg}</p>
+                )}
+                {routeData.route && !routeData.meta?.mapUrl && (
+                  <p className="text-[10px] mt-1 text-amber-800 dark:text-amber-400">
+                    지도 배경 타일을 받지 못해 벡터 코스로 표시됩니다.
+                  </p>
+                )}
+              </div>
 
               {/* 4. Included Metrics Toggle Selection */}
               <div>
