@@ -1289,21 +1289,18 @@ export const TrainingShareModal: React.FC<TrainingShareModalProps> = ({
         type: 'image/png',
       });
 
-      const shareData: ShareData = {
-        title: `[PaceMaster] ${cleanTitle}`,
-        text: `🏃‍♂️ ${session.date} 러닝 훈련 요약\n거리: ${session.totalDistanceKm}km | 시간: ${session.totalTime} | 페이스: ${session.avgPace}/km | 심박: ${session.avgHr}bpm\nPaceMaster Club #PaceMaster #GoFASTER`,
-        files: [file],
-      };
+      // SNS 공유 시에는 이미지 파일만 전달한다.
+      // (카카오톡 등에서 title/text 요약 문구가 메시지로 함께 붙는 것을 막기 위함)
+      const shareData: ShareData = { files: [file] };
 
       if (typeof navigator !== 'undefined' && navigator.share) {
         try {
           if (navigator.canShare && navigator.canShare(shareData)) {
             await navigator.share(shareData);
           } else {
-            await navigator.share({
-              title: shareData.title,
-              text: shareData.text,
-            });
+            // 파일 공유를 지원하지 않는 환경에서는 텍스트가 붙은 공유 시트를 띄우지 않고
+            // 이미지 저장으로 대체한다.
+            handleDownload();
           }
         } catch (shareErr: unknown) {
           const err = shareErr as { name?: string; message?: string };
@@ -1314,13 +1311,13 @@ export const TrainingShareModal: React.FC<TrainingShareModalProps> = ({
           ) {
             return;
           }
-          await handleCopyText();
+          handleDownload();
         }
       } else {
         await handleCopyText();
       }
     } catch {
-      await handleCopyText();
+      handleDownload();
     } finally {
       setIsGenerating(false);
     }
