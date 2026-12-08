@@ -4,6 +4,7 @@
  * · parseGpx     : Garmin 등에서 내보낸 .gpx 텍스트를 좌표 배열로 파싱
  * · resampleRoute: 지도/카드에 그리기 좋게 등간격으로 다운샘플링 (기본 160점)
  * · buildRouteMap: 실제 지도 타일(OpenStreetMap)을 받아 그레이스케일 맵 이미지를 생성
+ *   (공유 카드가 9:13 세로형이라 지도도 세로로 길게, 코스는 위쪽 1/3 지점에 앉춘다)
  *
  * 지도 이미지는 data URL 로 저장되므로 공유 카드 Canvas 캡처(CORS taint) 문제가 없다.
  */
