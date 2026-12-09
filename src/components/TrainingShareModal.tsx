@@ -36,11 +36,36 @@ import { verifyRunnerSecurityKey } from '../lib/security';
 //   · 테마: editorial(오프화이트 페이퍼·오렌지) / street(매트 차콜·애시드 라임)
 // ─────────────────────────────────────────────────────────────────────────────
 
+// 한글 텍스트는 Gmarket Sans (지마켓 산스) — index.html 에서 웹폰트(300/500/700)를 선언한다.
+const SHARE_FONT_KR = 'GmarketSans';
 const FONT_KR =
-  "'Pretendard','IBM Plex Sans KR',-apple-system,BlinkMacSystemFont,'Malgun Gothic',sans-serif";
-const FONT_DISPLAY = "'Archivo','Helvetica Neue',Arial,sans-serif";
+  "'GmarketSans','Gmarket Sans','Pretendard','IBM Plex Sans KR',-apple-system,BlinkMacSystemFont,'Malgun Gothic',sans-serif";
+const FONT_DISPLAY = "'Archivo','GmarketSans','Helvetica Neue',Arial,sans-serif";
 const FONT_NUM =
-  "'Barlow Condensed','Archivo','Pretendard','IBM Plex Sans KR','Helvetica Neue',Arial,sans-serif";
+  "'Barlow Condensed','Archivo','GmarketSans','Pretendard','IBM Plex Sans KR','Helvetica Neue',Arial,sans-serif";
+
+/**
+ * Canvas 는 폰트가 로드되기 전에 그리면 시스템 고딕으로 굳어 버린다.
+ * 카드를 그리기 전에 Gmarket Sans 의 사용 웨이트(300/500/700)를 실제로 받아 두고,
+ * 받지 못했을 때는 기존 Pretendard 폴백으로 그린다.
+ */
+async function ensureShareCardFonts(): Promise<boolean> {
+  if (typeof document === 'undefined' || !document.fonts) return false;
+  const sample = '거리 시간 페이스 평균심박 러닝화 회복런 날씨 흐림 도'; // 한글 음절 + 라틴 혼용
+  try {
+    const results = await Promise.all(
+      [300, 500, 700].map((w) =>
+        document.fonts.load(`${w} 48px "${SHARE_FONT_KR}"`, sample).catch(() => [] as FontFace[])
+      )
+    );
+    await document.fonts.ready;
+    const boldLoaded = (results[2]?.length ?? 0) > 0;
+    const check = document.fonts.check(`700 48px "${SHARE_FONT_KR}"`, sample);
+    return boldLoaded && check;
+  } catch {
+    return false;
+  }
+}
 
 const ED = {
   paper: '#F6F4EF',
@@ -609,8 +634,8 @@ function renderShareCard(
   let blockGap = Math.round(26 * scale);
 
   // ── 제목
-  const titleFit = fitFont(ctx, d.title, avail, titleSize, 800, FONT_KR, -2 * scale, 40);
-  setFont(ctx, 800, titleFit, FONT_KR, -2 * scale);
+  const titleFit = fitFont(ctx, d.title, avail, titleSize, 700, FONT_KR, -2 * scale, 40);
+  setFont(ctx, 700, titleFit, FONT_KR, -2 * scale);
   const titleLines =
     ctx.measureText(d.title).width > avail ? wrapLines(ctx, d.title, avail, 2) : [d.title];
   const titleLineH = Math.round(titleFit * 1.12);
@@ -733,7 +758,7 @@ function renderShareCard(
   ctx.textAlign = 'left';
 
   // ── 제목
-  setFont(ctx, 800, titleFit, FONT_KR, -2 * scale);
+  setFont(ctx, 700, titleFit, FONT_KR, -2 * scale);
   ctx.fillStyle = P.ink;
   const titleBase = titleTop + Math.round(titleLineH * 0.8);
   titleLines.forEach((ln, i) => ctx.fillText(ln, pad, titleBase + i * titleLineH));
@@ -772,14 +797,14 @@ function renderShareCard(
       ctx.fillText(m.value, x, valueBase);
       if (m.unit) {
         const vw = ctx.measureText(m.value).width;
-        setFont(ctx, 600, Math.round(valueSize * (valueSize > 100 ? heroUnitRatio : 0.42)), FONT_KR, 0);
+        setFont(ctx, 500, Math.round(valueSize * (valueSize > 100 ? heroUnitRatio : 0.42)), FONT_KR, 0);
         ctx.fillStyle = P.muted;
         ctx.fillText(m.unit, x + vw + Math.round(8 * scale), valueBase);
       }
     }
 
-    // 라벨
-    setFont(ctx, 600, labelSize, FONT_KR, 0.8 * scale);
+    // 라벨 (Gmarket Sans Medium — 600 은 없어 700 으로 굵어지므로 500 사용)
+    setFont(ctx, 500, labelSize, FONT_KR, 0.8 * scale);
     ctx.fillStyle = P.muted;
     ctx.fillText(m.label, x, valueBase + Math.round(labelSize * 1.4));
   };
@@ -861,6 +886,18 @@ export const TrainingShareModal: React.FC<TrainingShareModalProps> = ({
   const [isGenerating, setIsGenerating] = useState(false);
   const [previewDataUrl, setPreviewDataUrl] = useState<string>('');
   const [shareSupported, setShareSupported] = useState(false);
+  // Gmarket Sans 가 실제로 로드된 뒤 카드를 그린다(첫 렌더가 시스템 고딕으로 굳지 않게)
+  const [fontsReady, setFontsReady] = useState(false);
+
+  useEffect(() => {
+    let alive = true;
+    ensureShareCardFonts().then((ok) => {
+      if (alive) setFontsReady(ok);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   // 날씨 · 기온 (공유 카드 헤더) — 세션에 저장된 값을 불러오고, 고르면 세션에 저장
   const [weather, setWeather] = useState<TrainingWeather | null>(
@@ -1246,10 +1283,13 @@ export const TrainingShareModal: React.FC<TrainingShareModalProps> = ({
   // Render on mount and state changes
   useEffect(() => {
     renderCard();
-  }, [theme, format, session, selectedMetrics, cleanTitle, routeData, mapImg, weather, temperature, startTime, showLogo, logoImg]);
+  }, [theme, format, session, selectedMetrics, cleanTitle, routeData, mapImg, weather, temperature, startTime, showLogo, logoImg, fontsReady]);
 
   // Handle Download PNG
-  const handleDownload = () => {
+  const handleDownload = async () => {
+    // 저장 직전에 폰트를 한 번 더 보장하고 다시 그린다(폴백으로 그려진 카드가 저장되지 않게)
+    await ensureShareCardFonts();
+    renderCard();
     const canvas = canvasRef.current;
     if (!canvas) return;
 
@@ -1273,6 +1313,8 @@ export const TrainingShareModal: React.FC<TrainingShareModalProps> = ({
 
   // Handle Web Share API (Mobile / Native Share)
   const handleShare = async () => {
+    await ensureShareCardFonts();
+    renderCard();
     const canvas = canvasRef.current;
     if (!canvas) return;
 
