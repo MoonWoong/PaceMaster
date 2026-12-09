@@ -575,7 +575,6 @@ export default function App() {
                 trainingSessions={trainingSessions}
                 weeklyPlan={weeklyPlan}
                 weeklyPlanSettings={weeklyPlanSettings}
-                comprehensivePlan={comprehensivePlan}
                 shoes={shoes}
                 races={races}
                 onSaveRecords={handleSaveRecords}

@@ -36,35 +36,77 @@ import { verifyRunnerSecurityKey } from '../lib/security';
 //   · 테마: editorial(오프화이트 페이퍼·오렌지) / street(매트 차콜·애시드 라임)
 // ─────────────────────────────────────────────────────────────────────────────
 
-// 한글 텍스트는 Gmarket Sans (지마켓 산스) — index.html 에서 웹폰트(300/500/700)를 선언한다.
+// 한글 텍스트는 Gmarket Sans (지마켓 산스) — index.html @font-face + FontFace API 로 확실히 로드한다.
 const SHARE_FONT_KR = 'GmarketSans';
+const GMARKET_WOFF2_SOURCES: { weight: '500' | '700'; url: string }[] = [
+  {
+    weight: '500',
+    url: 'https://cdn.jsdelivr.net/gh/fonts-archive/GmarketSans/GmarketSansMedium.woff2',
+  },
+  {
+    weight: '700',
+    url: 'https://cdn.jsdelivr.net/gh/fonts-archive/GmarketSans/GmarketSansBold.woff2',
+  },
+];
 const FONT_KR =
   "'GmarketSans','Gmarket Sans','Pretendard','IBM Plex Sans KR',-apple-system,BlinkMacSystemFont,'Malgun Gothic',sans-serif";
 const FONT_DISPLAY = "'Archivo','GmarketSans','Helvetica Neue',Arial,sans-serif";
 const FONT_NUM =
   "'Barlow Condensed','Archivo','GmarketSans','Pretendard','IBM Plex Sans KR','Helvetica Neue',Arial,sans-serif";
 
+const registeredGmarketWeights = new Set<string>();
+let shareCardFontsInFlight: Promise<boolean> | null = null;
+
 /**
  * Canvas 는 폰트가 로드되기 전에 그리면 시스템 고딕으로 굳어 버린다.
- * 카드를 그리기 전에 Gmarket Sans 의 사용 웨이트(300/500/700)를 실제로 받아 두고,
- * 받지 못했을 때는 기존 Pretendard 폴백으로 그린다.
+ * FontFace API 로 GmarketSans 500/700 woff2 를 직접 로드해 document.fonts 에 등록하고,
+ * 실패해도 카드 생성은 계속되도록 try/catch 로 감싼다.
  */
 async function ensureShareCardFonts(): Promise<boolean> {
   if (typeof document === 'undefined' || !document.fonts) return false;
-  const sample = '거리 시간 페이스 평균심박 러닝화 회복런 날씨 흐림 도'; // 한글 음절 + 라틴 혼용
-  try {
-    const results = await Promise.all(
-      [300, 500, 700].map((w) =>
-        document.fonts.load(`${w} 48px "${SHARE_FONT_KR}"`, sample).catch(() => [] as FontFace[])
-      )
-    );
-    await document.fonts.ready;
-    const boldLoaded = (results[2]?.length ?? 0) > 0;
-    const check = document.fonts.check(`700 48px "${SHARE_FONT_KR}"`, sample);
-    return boldLoaded && check;
-  } catch {
-    return false;
-  }
+  if (shareCardFontsInFlight) return shareCardFontsInFlight;
+
+  const task = (async () => {
+    const sample = '거리 시간 페이스 평균심박 러닝화 회복런 월화수목금토일';
+    try {
+      if (typeof FontFace !== 'undefined') {
+        await Promise.all(
+          GMARKET_WOFF2_SOURCES.map(async ({ weight, url }) => {
+            if (registeredGmarketWeights.has(weight)) return;
+            try {
+              const face = new FontFace(
+                SHARE_FONT_KR,
+                `url('${url}') format('woff2')`,
+                { weight, style: 'normal' }
+              );
+              const loaded = await face.load();
+              document.fonts.add(loaded);
+              registeredGmarketWeights.add(weight);
+            } catch {
+              // 네트워크/CORS 실패 시에도 @font-face 및 폴백으로 카드 생성을 계속한다
+            }
+          })
+        );
+      }
+
+      await Promise.all([
+        document.fonts.load(`500 24px "${SHARE_FONT_KR}"`, sample).catch(() => [] as FontFace[]),
+        document.fonts.load(`700 48px "${SHARE_FONT_KR}"`, sample).catch(() => [] as FontFace[]),
+      ]);
+      await document.fonts.ready;
+
+      const boldReady = document.fonts.check(`700 48px "${SHARE_FONT_KR}"`, sample);
+      const mediumReady = document.fonts.check(`500 24px "${SHARE_FONT_KR}"`, sample);
+      return boldReady && mediumReady;
+    } catch {
+      return false;
+    } finally {
+      shareCardFontsInFlight = null;
+    }
+  })();
+
+  shareCardFontsInFlight = task;
+  return task;
 }
 
 const ED = {
@@ -763,9 +805,9 @@ function renderShareCard(
   const titleBase = titleTop + Math.round(titleLineH * 0.8);
   titleLines.forEach((ln, i) => ctx.fillText(ln, pad, titleBase + i * titleLineH));
 
-  // ── 날짜 · 시작 시각
+  // ── 날짜 · 시작 시각 (한글 요일이 GmarketSans Bold 700 으로 매칭되도록 700 요청)
   const meta = d.startTime ? `${d.dateMeta} · ${d.startTime}` : d.dateMeta;
-  setFont(ctx, 600, metaSize, FONT_DISPLAY, 0.6 * scale);
+  setFont(ctx, 700, metaSize, FONT_DISPLAY, 0.6 * scale);
   ctx.fillStyle = P.inkSoft;
   ctx.fillText(meta, pad, metaTop + Math.round(metaSize * 0.95));
 
@@ -886,14 +928,19 @@ export const TrainingShareModal: React.FC<TrainingShareModalProps> = ({
   const [isGenerating, setIsGenerating] = useState(false);
   const [previewDataUrl, setPreviewDataUrl] = useState<string>('');
   const [shareSupported, setShareSupported] = useState(false);
-  // Gmarket Sans 가 실제로 로드된 뒤 카드를 그린다(첫 렌더가 시스템 고딕으로 굳지 않게)
-  const [fontsReady, setFontsReady] = useState(false);
+  // Gmarket Sans 로드 완료 및 document.fonts.ready 이후 반드시 카드를 다시 그린다
+  const [fontRevision, setFontRevision] = useState(0);
 
   useEffect(() => {
     let alive = true;
-    ensureShareCardFonts().then((ok) => {
-      if (alive) setFontsReady(ok);
+    ensureShareCardFonts().then(() => {
+      if (alive) setFontRevision((n) => n + 1);
     });
+    if (typeof document !== 'undefined' && document.fonts?.ready) {
+      document.fonts.ready.then(() => {
+        if (alive) setFontRevision((n) => n + 1);
+      });
+    }
     return () => {
       alive = false;
     };
@@ -1253,6 +1300,16 @@ export const TrainingShareModal: React.FC<TrainingShareModalProps> = ({
     const baseHeight = format === 'square' ? 1080 : format === 'portrait' ? 1560 : 1920;
     const data = buildCardData();
 
+    if (typeof document !== 'undefined' && document.fonts) {
+      const bold700 = document.fonts.check(`700 48px "${SHARE_FONT_KR}"`, '회복런');
+      const medium500 = document.fonts.check(`500 24px "${SHARE_FONT_KR}"`, '거리');
+      console.warn('[RuNN.M ShareCard] GmarketSans font check:', {
+        bold700,
+        medium500,
+        fontsStatus: document.fonts.status,
+      });
+    }
+
     renderShareCard(canvas, ctx, width, baseHeight, data, format, theme, mapImg, logoImg);
 
     setPreviewDataUrl(canvas.toDataURL('image/png'));
@@ -1283,7 +1340,7 @@ export const TrainingShareModal: React.FC<TrainingShareModalProps> = ({
   // Render on mount and state changes
   useEffect(() => {
     renderCard();
-  }, [theme, format, session, selectedMetrics, cleanTitle, routeData, mapImg, weather, temperature, startTime, showLogo, logoImg, fontsReady]);
+  }, [theme, format, session, selectedMetrics, cleanTitle, routeData, mapImg, weather, temperature, startTime, showLogo, logoImg, fontRevision]);
 
   // Handle Download PNG
   const handleDownload = async () => {
