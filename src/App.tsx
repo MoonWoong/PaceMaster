@@ -4,6 +4,7 @@ import { TabsNav, TabKey } from './components/TabsNav';
 import { TabMyInfo } from './components/TabMyInfo';
 import { SecurityPromptModal } from './components/SecurityPromptModal';
 import { DashboardAnalyticsDeck, DashboardAnalyticsTab } from './components/DashboardAnalyticsDeck';
+import { DashboardKpiGrid } from './components/DashboardKpiGrid';
 import { MarathonDDayHeroWidget } from './components/MarathonDDayHeroWidget';
 import { StadiumTrackBackground } from './components/StadiumTrackBackground';
 import { ThemeProvider } from './lib/themeContext';
@@ -76,6 +77,7 @@ export default function App() {
   const [isPaceCalcOpen, setIsPaceCalcOpen] = useState(false);
   const [isTodayWorkoutModalOpen, setIsTodayWorkoutModalOpen] = useState(false);
   const [isSyncing, setIsSyncing] = useState(false);
+  const [posterImgError, setPosterImgError] = useState(false);
 
   // App State: Instant Synchronous Hydration from Local Storage (0ms initial load time)
   const [physicalInfo, setPhysicalInfo] = useState<PhysicalInfo>(() =>
@@ -475,7 +477,7 @@ export default function App() {
         <StadiumTrackBackground />
 
         {/* Main Glassmorphism Container */}
-        <div className="relative z-10 w-full max-w-5xl mx-auto flex flex-col smooth-scroll-surface">
+        <div className="relative z-10 w-full max-w-5xl lg:max-w-7xl xl:max-w-[1400px] mx-auto flex flex-col smooth-scroll-surface">
           {/* Header */}
           <Header
             currentVDOT={currentVDOT}
@@ -508,15 +510,66 @@ export default function App() {
             </div>
           )}
 
-          {/* 1. Nearest Marathon Target Race D-Day Hero Widget */}
-          <MarathonDDayHeroWidget
-            races={races}
-            goals={runningGoals}
-            onNavigateToRaces={handleNavigateToRaces}
-            onNavigateToGoals={handleNavigateToGoals}
-            onNavigateToPlan={handleNavigateToPlan}
-            onUpdateRace={handleUpdateRace}
-          />
+          {/* 1. Top Hero 2-Column Layout (lg+: Crew Poster 1/3 + D-Day & 4-KPI Grid 2/3; <lg: Poster -> D-Day stack) */}
+          <section
+            aria-label="크루 포스터 및 핵심 대시보드"
+            className="w-full grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-6 lg:items-start mb-6"
+          >
+            {/* Left (1/3 on lg+): Joyful Run Crew Poster Card */}
+            <figure className="lg:col-span-4 w-full flex flex-col rounded-2xl sm:rounded-3xl overflow-hidden border border-emerald-600/20 dark:border-stone-800 bg-white/95 dark:bg-stone-900/95 shadow-lg transition-colors">
+              <div className="px-6 pt-5 pb-1 lg:p-0">
+                <div className="relative w-full aspect-[3/4] overflow-hidden rounded-xl lg:rounded-none bg-stone-100 dark:bg-stone-950">
+                  {!posterImgError ? (
+                    <img
+                      src="/joyfulrun-crew.jpg"
+                      alt="JOYFUL RUN RUNNING CREW 팝아트 러너 포스터 (배번 1140–1144)"
+                      referrerPolicy="no-referrer"
+                      onError={() => setPosterImgError(true)}
+                      className="w-full h-full object-cover object-center block"
+                    />
+                  ) : (
+                    <div className="w-full h-full flex flex-col items-center justify-center p-6 text-center bg-gradient-to-br from-rose-900 via-stone-900 to-emerald-950 text-stone-100">
+                      <span className="text-2xl font-black font-athletic tracking-tight">
+                        JOYFUL RUN
+                      </span>
+                      <span className="text-xs font-mono text-stone-300 mt-1">
+                        RUNNING CREW · 1140–1144
+                      </span>
+                    </div>
+                  )}
+                </div>
+              </div>
+              <figcaption className="px-4 py-2.5 border-t border-stone-200/80 dark:border-stone-800 bg-white/95 dark:bg-stone-900/95 flex items-center justify-between gap-2 text-[11px] font-semibold tracking-wide text-stone-600 dark:text-stone-300 shrink-0">
+                <span className="whitespace-nowrap">JOYFUL RUN CREW</span>
+                <span className="font-mono tabular-nums text-stone-500 dark:text-stone-400 whitespace-nowrap shrink-0">
+                  23thHangangMarathon
+                </span>
+              </figcaption>
+            </figure>
+
+            {/* Right (2/3 on lg+): Target Race D-Day Hero + Desktop 2x2 KPI Summary Grid */}
+            <div className="lg:col-span-8 min-w-0 flex flex-col gap-4">
+              <div className="[&>section]:mb-0">
+                <MarathonDDayHeroWidget
+                  races={races}
+                  goals={runningGoals}
+                  onNavigateToRaces={handleNavigateToRaces}
+                  onNavigateToGoals={handleNavigateToGoals}
+                  onNavigateToPlan={handleNavigateToPlan}
+                  onUpdateRace={handleUpdateRace}
+                />
+              </div>
+
+              <DashboardKpiGrid
+                sessions={trainingSessions}
+                records={runningRecords}
+                goals={runningGoals}
+                races={races}
+                weeklyPlan={weeklyPlan}
+                weeklyPlanSettings={weeklyPlanSettings}
+              />
+            </div>
+          </section>
 
           {/* 2. Unified Dashboard Analytics Deck (최근 7일, 주간, PB, 러닝목표) */}
           <DashboardAnalyticsDeck
