@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { Pencil, Zap, Check, X, Save } from 'lucide-react';
 import { RunningRecords } from '../types';
-import { estimateBestVDOT, getRunnerTier } from '../lib/vdot';
+import { estimateBestVDOT } from '../lib/vdot';
 import { verifyRunnerSecurityKey } from '../lib/security';
 
 interface RunnerProfileCardProps {
@@ -11,7 +11,7 @@ interface RunnerProfileCardProps {
 
 function formatPbDisplay(timeStr?: string): string {
   const clean = (timeStr || '').trim();
-  if (!clean) return '--:--';
+  if (!clean) return '-';
   if (clean.startsWith('00:')) return clean.slice(3);
   return clean;
 }
@@ -107,7 +107,6 @@ export const RunnerProfileCard: React.FC<RunnerProfileCardProps> = ({
 
   const bestVdot = useMemo(() => estimateBestVDOT(records || {}), [records]);
   const vdot = bestVdot.vdot;
-  const runnerTier = useMemo(() => getRunnerTier(vdot), [vdot]);
 
   const pbItems = [
     { key: '5K', label: '5K', value: formatPbDisplay(records?.pb5k) },
@@ -126,15 +125,10 @@ export const RunnerProfileCard: React.FC<RunnerProfileCardProps> = ({
 
       <div className="p-4 sm:p-5">
         {/* Card Header */}
-        <div className="flex items-start justify-between gap-2 pb-3 border-b border-stone-200/80 dark:border-stone-800">
-          <div className="min-w-0">
-            <div className="text-[10px] font-mono font-bold uppercase tracking-[0.16em] text-emerald-700 dark:text-emerald-400 leading-none">
-              RUNNER PROFILE
-            </div>
-            <div className="mt-1 text-xs font-semibold text-stone-500 dark:text-stone-400">
-              러너 경력
-            </div>
-          </div>
+        <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-stone-200/80 dark:border-stone-800">
+          <span className="text-[10px] font-mono font-bold uppercase tracking-[0.18em] text-emerald-700 dark:text-emerald-400 leading-none">
+            PROFILE
+          </span>
 
           <div className="flex items-center gap-1.5 shrink-0">
             {savedNotice && (
@@ -161,71 +155,57 @@ export const RunnerProfileCard: React.FC<RunnerProfileCardProps> = ({
 
         {!isEditing ? (
           /* ================= READ MODE (DEFAULT) ================= */
-          <div className="mt-4 space-y-3.5">
-            {/* VDOT Hero */}
-            <div className="flex items-center justify-between gap-3">
-              <div className="flex items-baseline gap-2 min-w-0">
-                <span className="text-[11px] font-mono font-bold uppercase tracking-wider text-stone-500 dark:text-stone-400">
+          <div>
+            {/* VDOT · 역치심박 한 줄 */}
+            <div className="py-3 border-b border-stone-200/80 dark:border-stone-800 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+              <div className="inline-flex items-baseline gap-1.5 whitespace-nowrap shrink-0">
+                <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-stone-500 dark:text-stone-400">
                   VDOT
                 </span>
-                <span className="text-3xl sm:text-4xl font-black font-athletic tabular-nums leading-none text-stone-900 dark:text-white">
+                <span className="text-2xl font-black font-athletic tabular-nums leading-none text-stone-900 dark:text-white">
                   {vdot > 0 ? vdot.toFixed(1) : '--'}
                 </span>
               </div>
 
-              <div className="flex flex-col items-end min-w-0">
-                <span className="inline-block max-w-full truncate px-2 py-0.5 rounded-md text-[11px] font-bold bg-rose-50 dark:bg-rose-950/60 text-rose-900 dark:text-rose-300 border border-rose-200 dark:border-rose-800/70">
-                  {runnerTier.label}
+              <div className="inline-flex items-baseline gap-1.5 whitespace-nowrap shrink-0">
+                <span className="text-[11px] font-medium text-stone-500 dark:text-stone-400">
+                  역치심박
                 </span>
-                <span className="mt-1 text-[11px] font-medium text-stone-500 dark:text-stone-400 whitespace-nowrap">
-                  {bestVdot.bestDistance} 기준
+                <span className="text-lg font-extrabold font-athletic tabular-nums leading-none text-stone-900 dark:text-white">
+                  {records?.thresholdHr || '--'}
                 </span>
-              </div>
-            </div>
-
-            {/* PB 4칸 (5K · 10K · 하프 · 풀코스) */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-              {pbItems.map((item) => {
-                const isBest = bestVdot.bestDistance === item.key && vdot > 0;
-                return (
-                  <div
-                    key={item.key}
-                    className={`rounded-xl px-2 py-2 border text-center min-w-0 ${
-                      isBest
-                        ? 'bg-emerald-50/70 dark:bg-emerald-950/30 border-emerald-300/80 dark:border-emerald-700/70'
-                        : 'bg-stone-50/90 dark:bg-stone-800/60 border-stone-200/80 dark:border-stone-800'
-                    }`}
-                  >
-                    <div
-                      className={`text-[10px] font-bold tracking-tight ${
-                        isBest
-                          ? 'text-emerald-800 dark:text-emerald-300'
-                          : 'text-stone-500 dark:text-stone-400'
-                      }`}
-                    >
-                      {item.label}
-                    </div>
-                    <div className="mt-0.5 text-[11px] xl:text-xs font-mono font-bold tabular-nums text-stone-900 dark:text-white whitespace-nowrap">
-                      {item.value}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-
-            {/* 역치 심박수 (LTHR) 한 줄 카드 */}
-            <div className="rounded-xl px-3.5 py-2.5 bg-stone-50/90 dark:bg-stone-800/60 border border-stone-200/80 dark:border-stone-800 flex items-center justify-between gap-2 min-w-0">
-              <div className="flex items-center gap-1.5 shrink-0 text-xs font-semibold text-stone-600 dark:text-stone-300">
-                <Zap className="w-3.5 h-3.5 text-amber-500 dark:text-amber-400 shrink-0" />
-                <span className="whitespace-nowrap">역치 심박수 (LTHR)</span>
-              </div>
-              <span className="font-athletic tabular-nums text-base font-extrabold text-stone-900 dark:text-white whitespace-nowrap shrink-0">
-                {records?.thresholdHr || '--'}
-                <span className="ml-1 text-[11px] font-sans font-medium text-stone-500 dark:text-stone-400">
+                <span className="text-[10px] font-sans font-medium text-stone-500 dark:text-stone-400">
                   bpm
                 </span>
-              </span>
+              </div>
             </div>
+
+            {/* PB 기록표 (4줄 컴팩트 리스트) */}
+            <dl className="mt-1">
+              {pbItems.map((item, idx) => (
+                <div
+                  key={item.key}
+                  className={`py-1.5 flex items-center justify-between gap-2 ${
+                    idx < pbItems.length - 1
+                      ? 'border-b border-dashed border-stone-200 dark:border-stone-700'
+                      : ''
+                  }`}
+                >
+                  <dt className="text-xs font-medium text-stone-500 dark:text-stone-400 whitespace-nowrap">
+                    {item.label}
+                  </dt>
+                  <dd
+                    className={`text-xs sm:text-[13px] font-mono tabular-nums text-right whitespace-nowrap ${
+                      item.value === '-'
+                        ? 'text-stone-400 dark:text-stone-600'
+                        : 'font-semibold text-stone-900 dark:text-stone-100'
+                    }`}
+                  >
+                    {item.value}
+                  </dd>
+                </div>
+              ))}
+            </dl>
           </div>
         ) : (
           /* ================= EDIT MODE (ON PENCIL CLICK) ================= */
