@@ -1,5 +1,4 @@
 import React, { useState, useEffect, useCallback, Suspense } from 'react';
-import { PlusCircle, Timer } from 'lucide-react';
 import { Header } from './components/Header';
 import { TabsNav, TabKey } from './components/TabsNav';
 import { TabMyInfo } from './components/TabMyInfo';
@@ -7,6 +6,7 @@ import { SecurityPromptModal } from './components/SecurityPromptModal';
 import { DashboardAnalyticsDeck, DashboardAnalyticsTab } from './components/DashboardAnalyticsDeck';
 import { DashboardKpiGrid } from './components/DashboardKpiGrid';
 import { MarathonDDayHeroWidget } from './components/MarathonDDayHeroWidget';
+import { RunnerProfileCard } from './components/RunnerProfileCard';
 import { ThemeProvider } from './lib/themeContext';
 
 import { TabRunningRecords } from './components/TabRunningRecords';
@@ -472,10 +472,10 @@ export default function App() {
       <div className="relative min-h-screen bg-[#F4F5F7] dark:bg-[#0F1115] text-stone-800 dark:text-stone-100 flex flex-col items-center justify-start transition-colors duration-200">
         {/* Main Widescreen Studio Container */}
         <div className="relative z-10 w-full max-w-5xl lg:max-w-[1680px] xl:max-w-[1720px] mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-6 lg:py-8 smooth-scroll-surface">
-          {/* Desktop 2-Column Split (lg+: Left Sticky 32% Poster + Quick Actions | Right 68% Workspace; <lg: 1-Column Stack) */}
+          {/* Desktop 2-Column Split (lg+: Left 32% Poster + Runner Profile | Right 68% Workspace; <lg: 1-Column Stack) */}
           <div className="flex flex-col lg:flex-row lg:items-start lg:gap-7 xl:gap-8">
-            {/* Left Aside: Sticky 3:4 Joyful Run Crew Poster + 2 Quick Actions */}
-            <aside className="w-full lg:w-[32%] lg:shrink-0 lg:sticky lg:top-6 lg:self-start mb-5 lg:mb-0 space-y-3">
+            {/* Left Aside: 3:4 Joyful Run Crew Poster + Runner Profile Card */}
+            <aside className="w-full lg:w-[32%] lg:shrink-0 mb-5 lg:mb-0 space-y-3 max-lg:order-2">
               <figure className="w-full flex flex-col rounded-2xl sm:rounded-3xl overflow-hidden border border-emerald-600/20 dark:border-stone-800 bg-white/95 dark:bg-stone-900/95 shadow-lg transition-colors">
                 <div className="px-6 pt-5 pb-1 lg:p-0">
                   <div className="relative w-full aspect-[3/4] overflow-hidden rounded-xl lg:rounded-none bg-stone-100 dark:bg-stone-950">
@@ -507,39 +507,27 @@ export default function App() {
                 </figcaption>
               </figure>
 
-              {/* Quick Actions */}
-              <div className="grid grid-cols-2 gap-2.5">
-                <button
-                  type="button"
-                  onClick={() => setIsTodayWorkoutModalOpen(true)}
-                  className="h-11 rounded-xl border text-xs font-bold inline-flex items-center justify-center gap-1.5 px-3 transition-colors cursor-pointer whitespace-nowrap shadow-xs bg-white border-stone-200 text-stone-700 hover:border-emerald-500 hover:text-emerald-700 hover:bg-emerald-50/70 dark:bg-stone-900 dark:border-stone-800 dark:text-stone-200 dark:hover:border-emerald-500/70 dark:hover:text-emerald-300 dark:hover:bg-emerald-950/40"
-                >
-                  <PlusCircle className="w-4 h-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
-                  <span>+ 오늘 훈련 등록</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setIsPaceCalcOpen(true)}
-                  className="h-11 rounded-xl border text-xs font-bold inline-flex items-center justify-center gap-1.5 px-3 transition-colors cursor-pointer whitespace-nowrap shadow-xs bg-white border-stone-200 text-stone-700 hover:border-emerald-500 hover:text-emerald-700 hover:bg-emerald-50/70 dark:bg-stone-900 dark:border-stone-800 dark:text-stone-200 dark:hover:border-emerald-500/70 dark:hover:text-emerald-300 dark:hover:bg-emerald-950/40"
-                >
-                  <Timer className="w-4 h-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
-                  <span>페이스 계산기</span>
-                </button>
-              </div>
+              {/* Runner Official Career Profile Card (PB · VDOT · HR Zones) */}
+              <RunnerProfileCard
+                records={runningRecords}
+                onSaveRecords={handleSaveRecords}
+              />
             </aside>
 
-            {/* Right Workspace (68% on lg+): Header -> D-Day -> 4-Col KPI -> 2-Col Board -> TabsNav -> Main -> Backup -> Footer */}
-            <div className="w-full lg:w-[68%] min-w-0 flex flex-col">
+            {/* Right Workspace (68% on lg+): Header -> D-Day -> 4-Col KPI -> Analytics Deck -> TabsNav -> Main -> Heatmap -> Backup -> Footer */}
+            <div className="w-full lg:w-[68%] min-w-0 flex flex-col max-lg:contents">
               {/* Header */}
-              <Header
-                currentVDOT={currentVDOT}
-                races={races}
-                isSyncing={isSyncing}
-                sessionsCount={trainingSessions.length}
-                lastSyncedAt={lastSyncedAt}
-                onManualSync={() => syncCloudData(true)}
-                onOpenDbConfig={() => setIsDbModalOpen(true)}
-              />
+              <div className="max-lg:order-1">
+                <Header
+                  currentVDOT={currentVDOT}
+                  races={races}
+                  isSyncing={isSyncing}
+                  sessionsCount={trainingSessions.length}
+                  lastSyncedAt={lastSyncedAt}
+                  onManualSync={() => syncCloudData(true)}
+                  onOpenDbConfig={() => setIsDbModalOpen(true)}
+                />
+              </div>
 
               {/* Sync Success / Notification Toast */}
               {syncToastMessage && (
@@ -553,7 +541,7 @@ export default function App() {
 
               {/* Cloud Hydration Banner on Fresh Load */}
               {isSyncing && trainingSessions.length === 0 && (
-                <div className="w-full mb-4 p-3 rounded-2xl bg-emerald-50/90 dark:bg-emerald-950/70 border border-emerald-300 dark:border-emerald-700/80 shadow-sm flex items-center justify-between gap-3 text-xs text-emerald-950 dark:text-emerald-200">
+                <div className="w-full mb-4 p-3 rounded-2xl bg-emerald-50/90 dark:bg-emerald-950/70 border border-emerald-300 dark:border-emerald-700/80 shadow-sm flex items-center justify-between gap-3 text-xs text-emerald-950 dark:text-emerald-200 max-lg:order-3">
                   <div className="flex items-center gap-2.5">
                     <div className="w-4 h-4 border-2 border-emerald-600 border-t-transparent rounded-full animate-spin shrink-0" />
                     <span className="font-bold">클라우드에서 러닝 기록과 훈련 데이터를 동기화하고 있습니다...</span>
@@ -563,14 +551,16 @@ export default function App() {
               )}
 
               {/* 1. Nearest Marathon Target Race D-Day Hero Widget */}
-              <MarathonDDayHeroWidget
-                races={races}
-                goals={runningGoals}
-                onNavigateToRaces={handleNavigateToRaces}
-                onNavigateToGoals={handleNavigateToGoals}
-                onNavigateToPlan={handleNavigateToPlan}
-                onUpdateRace={handleUpdateRace}
-              />
+              <div className="max-lg:order-4">
+                <MarathonDDayHeroWidget
+                  races={races}
+                  goals={runningGoals}
+                  onNavigateToRaces={handleNavigateToRaces}
+                  onNavigateToGoals={handleNavigateToGoals}
+                  onNavigateToPlan={handleNavigateToPlan}
+                  onUpdateRace={handleUpdateRace}
+                />
+              </div>
 
               {/* 2. Desktop 4-Column KPI Summary Strip (hidden below lg) */}
               <DashboardKpiGrid
@@ -582,39 +572,33 @@ export default function App() {
                 weeklyPlanSettings={weeklyPlanSettings}
               />
 
-              {/* 3. Wide 2-Column Analytics & Heatmap Board */}
-              <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 mb-6">
-                <div className="xl:col-span-8 min-w-0 [&>section]:mb-0">
-                  <DashboardAnalyticsDeck
-                    sessions={trainingSessions}
-                    records={runningRecords}
-                    goals={runningGoals}
-                    activeTab={dashboardTab}
-                    onChangeTab={setDashboardTab}
-                    onSaveRecords={handleSaveRecords}
-                    onSaveGoals={handleSaveGoals}
-                    onOpenPaceCalculator={() => setIsPaceCalcOpen(true)}
-                    onNavigateToRecords={() => setActiveTab('running_records')}
-                  />
-                </div>
-                <div className="xl:col-span-4 min-w-0 [&>section]:mb-0">
-                  <Suspense fallback={null}>
-                    <AnnualRunningHeatmap sessions={trainingSessions} />
-                  </Suspense>
-                </div>
+              {/* 3. Full-Width Analytics Deck */}
+              <div className="w-full min-w-0 [&>section]:mb-0 mb-6 max-lg:order-5">
+                <DashboardAnalyticsDeck
+                  sessions={trainingSessions}
+                  records={runningRecords}
+                  goals={runningGoals}
+                  activeTab={dashboardTab}
+                  onChangeTab={setDashboardTab}
+                  onSaveGoals={handleSaveGoals}
+                  onOpenPaceCalculator={() => setIsPaceCalcOpen(true)}
+                  onNavigateToRecords={() => setActiveTab('running_records')}
+                />
               </div>
 
               {/* 4. Main Tabs Nav (내 정보, 러닝기록, 훈련계획, 마라톤 대회) */}
-              <TabsNav
-                activeTab={activeTab}
-                onChangeTab={setActiveTab}
-                shoesCount={shoes.length}
-                sessionsCount={trainingSessions.length}
-                racesCount={races.length}
-              />
+              <div className="max-lg:order-6">
+                <TabsNav
+                  activeTab={activeTab}
+                  onChangeTab={setActiveTab}
+                  shoesCount={shoes.length}
+                  sessionsCount={trainingSessions.length}
+                  racesCount={races.length}
+                />
+              </div>
 
           {/* Connected Tab Content Deck Container - Seamlessly united with active tab */}
-          <main className="w-full pb-16 pt-6 px-1 sm:px-3 rounded-b-2xl sm:rounded-b-3xl bg-white/95 dark:bg-stone-900/95 border-b-2 border-x-2 border-emerald-600/30 dark:border-emerald-500/30 shadow-xl mb-8 text-stone-800 dark:text-stone-100 transition-colors">
+          <main className="w-full pb-16 pt-6 px-1 sm:px-3 rounded-b-2xl sm:rounded-b-3xl bg-white/95 dark:bg-stone-900/95 border-b-2 border-x-2 border-emerald-600/30 dark:border-emerald-500/30 shadow-xl mb-8 text-stone-800 dark:text-stone-100 transition-colors max-lg:order-7">
           {activeTab === 'my_info' && (
             <TabMyInfo
               physicalInfo={physicalInfo}
@@ -712,23 +696,32 @@ export default function App() {
           )}
         </main>
 
+              {/* 4. Full-Width Annual Running Heatmap below the detail tabs */}
+              <div className="w-full min-w-0 [&>section]:mb-0 mb-8 max-lg:order-8">
+                <Suspense fallback={null}>
+                  <AnnualRunningHeatmap sessions={trainingSessions} />
+                </Suspense>
+              </div>
+
               {/* Data Loss Prevention: Local JSON Export & Import Section */}
-              <Suspense fallback={null}>
-                <DataBackupSection
-                  physicalInfo={physicalInfo}
-                  shoes={shoes}
-                  races={races}
-                  runningRecords={runningRecords}
-                  runningGoals={runningGoals}
-                  trainingSessions={trainingSessions}
-                  weeklyPlan={weeklyPlan}
-                  weeklyPlanSettings={weeklyPlanSettings}
-                  onRestoreSuccess={handleRestoreSuccess}
-                />
-              </Suspense>
+              <div className="max-lg:order-9">
+                <Suspense fallback={null}>
+                  <DataBackupSection
+                    physicalInfo={physicalInfo}
+                    shoes={shoes}
+                    races={races}
+                    runningRecords={runningRecords}
+                    runningGoals={runningGoals}
+                    trainingSessions={trainingSessions}
+                    weeklyPlan={weeklyPlan}
+                    weeklyPlanSettings={weeklyPlanSettings}
+                    onRestoreSuccess={handleRestoreSuccess}
+                  />
+                </Suspense>
+              </div>
 
               {/* Footer */}
-              <footer className="w-full text-center py-6 text-xs text-stone-600 dark:text-stone-400 border-t border-emerald-900/15 dark:border-stone-800">
+              <footer className="w-full text-center py-6 text-xs text-stone-600 dark:text-stone-400 border-t border-emerald-900/15 dark:border-stone-800 max-lg:order-10">
                 <p className="mb-1 font-semibold text-emerald-950 dark:text-emerald-400">
                   PaceMaster · 2027 경주마라톤 정조준 러닝 대시보드
                 </p>

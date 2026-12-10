@@ -2,32 +2,20 @@ import React, { useState, useEffect, useMemo } from 'react';
 import {
   Calendar,
   TrendingUp,
-  Award,
   Target,
-  Activity,
   Heart,
-  Zap,
   Save,
   Calculator,
-  Flame,
 } from 'lucide-react';
 import { RunningGoals, RunningRecords, TrainingSession } from '../types';
-import {
-  parseTimeToSeconds,
-  calculateVDOT,
-  estimateBestVDOT,
-  getRunnerTier,
-  calculateHeartRateZones,
-  getTrainingPaces,
-  evaluateRunningGoal,
-} from '../lib/vdot';
+import { estimateBestVDOT, evaluateRunningGoal } from '../lib/vdot';
 import { verifyRunnerSecurityKey } from '../lib/security';
 import { WeeklyDistanceBarChart } from './WeeklyDistanceBarChart';
 import { TrainingAnalyticsDashboard } from './TrainingAnalyticsDashboard';
 import { HeartRateTrendAnalytics } from './HeartRateTrendAnalytics';
 import { GoalProgressBarSection } from './GoalProgressBarSection';
 
-export type DashboardAnalyticsTab = 'rolling7' | 'weekly' | 'heartrate' | 'pb' | 'goals';
+export type DashboardAnalyticsTab = 'rolling7' | 'weekly' | 'heartrate' | 'goals';
 
 interface DashboardAnalyticsDeckProps {
   sessions: TrainingSession[];
@@ -35,7 +23,6 @@ interface DashboardAnalyticsDeckProps {
   goals: RunningGoals;
   activeTab?: DashboardAnalyticsTab;
   onChangeTab?: (tab: DashboardAnalyticsTab) => void;
-  onSaveRecords: (records: RunningRecords) => Promise<void>;
   onSaveGoals: (goals: RunningGoals) => Promise<void>;
   onOpenPaceCalculator?: () => void;
   onNavigateToRecords?: () => void;
@@ -47,7 +34,6 @@ export const DashboardAnalyticsDeck: React.FC<DashboardAnalyticsDeckProps> = ({
   goals,
   activeTab: controlledTab,
   onChangeTab: controlledOnChangeTab,
-  onSaveRecords,
   onSaveGoals,
   onOpenPaceCalculator,
   onNavigateToRecords,
@@ -59,66 +45,23 @@ export const DashboardAnalyticsDeck: React.FC<DashboardAnalyticsDeckProps> = ({
     else setInternalTab(tab);
   };
 
-  // ==========================================
-  // PB & HR Zones State & Logic (Tab: 'pb')
-  // ==========================================
-  const [pb5k, setPb5k] = useState(records?.pb5k || '00:21:00');
-  const [pb10k, setPb10k] = useState(records?.pb10k || '00:43:30');
-  const [pbHalf, setPbHalf] = useState(records?.pbHalf || '01:36:00');
-  const [pbFull, setPbFull] = useState(records?.pbFull || '03:25:00');
+  // Heart rate thresholds synced from records (passed to weekly & heartrate analytics)
   const [maxHr, setMaxHr] = useState(records?.maxHr ? records.maxHr.toString() : '190');
   const [thresholdHr, setThresholdHr] = useState(
     records?.thresholdHr ? records.thresholdHr.toString() : '172'
   );
-  const [isSavingRecords, setIsSavingRecords] = useState(false);
-  const [recordsSavedAlert, setRecordsSavedAlert] = useState(false);
 
   useEffect(() => {
     if (records) {
-      if (records.pb5k != null) setPb5k(records.pb5k);
-      if (records.pb10k != null) setPb10k(records.pb10k);
-      if (records.pbHalf != null) setPbHalf(records.pbHalf);
-      if (records.pbFull != null) setPbFull(records.pbFull);
       if (records.maxHr != null) setMaxHr(records.maxHr.toString());
       if (records.thresholdHr != null) setThresholdHr(records.thresholdHr.toString());
     }
   }, [records]);
 
-  const currentBest = useMemo(() => {
-    return estimateBestVDOT({
-      pb5k,
-      pb10k,
-      pbHalf,
-      pbFull,
-    });
-  }, [pb5k, pb10k, pbHalf, pbFull]);
-
-  const currentVDOT = currentBest.vdot;
-  const runnerTier = useMemo(() => getRunnerTier(currentVDOT), [currentVDOT]);
-  const hrZones = useMemo(
-    () => calculateHeartRateZones(parseInt(maxHr, 10) || 185, parseInt(thresholdHr, 10) || 170),
-    [maxHr, thresholdHr]
+  const currentVDOT = useMemo(
+    () => estimateBestVDOT(records || {}).vdot,
+    [records]
   );
-  const trainingPaces = useMemo(() => getTrainingPaces(currentVDOT), [currentVDOT]);
-
-  const handleSaveRecordsSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const ok = await verifyRunnerSecurityKey('러닝 기록(PB/심박수) 저장');
-    if (!ok) return;
-
-    setIsSavingRecords(true);
-    await onSaveRecords({
-      pb5k: pb5k.trim(),
-      pb10k: pb10k.trim(),
-      pbHalf: pbHalf.trim(),
-      pbFull: pbFull.trim(),
-      maxHr: parseInt(maxHr, 10) || 190,
-      thresholdHr: parseInt(thresholdHr, 10) || 172,
-    });
-    setIsSavingRecords(false);
-    setRecordsSavedAlert(true);
-    setTimeout(() => setRecordsSavedAlert(false), 2500);
-  };
 
   // ==========================================
   // Goals State & Logic (Tab: 'goals')
@@ -178,7 +121,6 @@ export const DashboardAnalyticsDeck: React.FC<DashboardAnalyticsDeckProps> = ({
     { id: 'rolling7', label: '최근 7일', icon: Calendar },
     { id: 'weekly', label: '주간', icon: TrendingUp },
     { id: 'heartrate', label: '심박', icon: Heart },
-    { id: 'pb', label: 'PB', icon: Award },
     { id: 'goals', label: '러닝목표', icon: Target },
   ];
 
@@ -198,16 +140,15 @@ export const DashboardAnalyticsDeck: React.FC<DashboardAnalyticsDeckProps> = ({
               {currentTab === 'rolling7' && '최근 7일간 일자별 훈련 마일리지 대시보드'}
               {currentTab === 'weekly' && '주간 마일리지 추세 & 훈련 부하 강도 분석'}
               {currentTab === 'heartrate' && '페이스별 심박 흐름 & 심폐 유산소 효율 분석'}
-              {currentTab === 'pb' && '러닝 PB & 생리학적 5대 심박존 분석'}
               {currentTab === 'goals' && '러닝 목표 & AI 실현 타당성 분석'}
             </span>
           </div>
         </div>
 
-        {/* 5-Tab Navigation Buttons Row - Active tab bottom blends seamlessly into body container below */}
+        {/* 4-Tab Navigation Buttons Row - Active tab bottom blends seamlessly into body container below */}
         <nav
           aria-label="상위 마일리지 및 생체 분석 탭"
-          className="grid grid-cols-5 gap-1 sm:gap-2 items-end -mb-[2px] relative z-20"
+          className="grid grid-cols-4 gap-1 sm:gap-2 items-end -mb-[2px] relative z-20"
         >
           {TABS.map((tab) => {
             const isActive = currentTab === tab.id;
@@ -285,226 +226,7 @@ export const DashboardAnalyticsDeck: React.FC<DashboardAnalyticsDeckProps> = ({
           </div>
         )}
 
-        {/* Tab 4: 러닝 PB & 생리학적 심박존 분석 */}
-        {currentTab === 'pb' && (
-          <div className="space-y-6 animate-fadeIn">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6">
-            <div className="flex items-center gap-2.5">
-              <div className="p-2.5 bg-gradient-to-br from-rose-800 to-rose-950 text-white rounded-xl border border-rose-700/40 shadow-xs">
-                <Activity className="w-5 h-5 text-amber-300" />
-              </div>
-              <div>
-                <h2 className="text-lg sm:text-xl font-bold text-stone-900 dark:text-white">
-                  러닝 PB & 생리학적 심박존 분석
-                </h2>
-                <p className="text-xs text-stone-600 dark:text-stone-400">
-                  거리별 최고 기록(PB)과 심박수를 기반으로 VDOT 및 5대 심박존을 정밀 계산합니다.
-                </p>
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2.5">
-              
-
-              {/* VDOT & Tier Hero Badge */}
-              <div className="flex items-center gap-3 p-2 px-3.5 rounded-xl bg-rose-50/90 dark:bg-stone-800 border border-rose-200 dark:border-rose-900/60 shadow-xs">
-                <div className="text-right">
-                  <div className="text-[10px] text-stone-500 dark:text-stone-400 font-semibold uppercase tracking-wider">
-                    VDOT
-                  </div>
-                  <div className="text-xl sm:text-2xl font-black text-rose-900 dark:text-rose-400 font-athletic">
-                    {currentVDOT > 0 ? currentVDOT.toFixed(1) : '--'}
-                  </div>
-                </div>
-                <div className="h-7 w-px bg-rose-200 dark:bg-stone-700" />
-                <div className="text-left">
-                  <div className="text-xs font-bold text-stone-900 dark:text-stone-100">{runnerTier.label}</div>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Form Inputs for PB and Heart Rates */}
-          <form onSubmit={handleSaveRecordsSubmit}>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4 mb-4">
-              <div>
-                <label className="block text-xs font-semibold text-stone-700 dark:text-stone-300 mb-1">
-                  5K PB (hh:mm:ss)
-                </label>
-                <input
-                  type="text"
-                  value={pb5k}
-                  onChange={(e) => setPb5k(e.target.value)}
-                  placeholder="00:21:00"
-                  className="h-10 w-full px-3 py-2 glass-input rounded-xl text-xs font-mono font-semibold"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-stone-700 dark:text-stone-300 mb-1">
-                  10K PB (hh:mm:ss)
-                </label>
-                <input
-                  type="text"
-                  value={pb10k}
-                  onChange={(e) => setPb10k(e.target.value)}
-                  placeholder="00:43:30"
-                  className="h-10 w-full px-3 py-2 glass-input rounded-xl text-xs font-mono font-semibold"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-stone-700 dark:text-stone-300 mb-1">
-                  하프 PB (hh:mm:ss)
-                </label>
-                <input
-                  type="text"
-                  value={pbHalf}
-                  onChange={(e) => setPbHalf(e.target.value)}
-                  placeholder="01:36:00"
-                  className="h-10 w-full px-3 py-2 glass-input rounded-xl text-xs font-mono font-semibold"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-stone-700 dark:text-stone-300 mb-1">
-                  풀코스 PB (hh:mm:ss)
-                </label>
-                <input
-                  type="text"
-                  value={pbFull}
-                  onChange={(e) => setPbFull(e.target.value)}
-                  placeholder="03:25:00"
-                  className="h-10 w-full px-3 py-2 glass-input rounded-xl text-xs font-mono font-semibold"
-                />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4 mb-5">
-              <div>
-                <label className="block text-xs font-semibold text-stone-700 dark:text-stone-300 mb-1 flex items-center gap-1.5">
-                  <Heart className="w-3.5 h-3.5 text-rose-500 dark:text-rose-400" />
-                  <span>최대 심박수 (Max HR bpm)</span>
-                </label>
-                <input
-                  type="number"
-                  value={maxHr}
-                  onChange={(e) => setMaxHr(e.target.value)}
-                  placeholder="190"
-                  className="h-10 w-full px-3 py-2 glass-input rounded-xl text-xs font-mono font-semibold"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-stone-700 dark:text-stone-300 mb-1 flex items-center gap-1.5">
-                  <Zap className="w-3.5 h-3.5 text-amber-500 dark:text-amber-400" />
-                  <span>역치 심박수 (Threshold HR / LTHR bpm)</span>
-                </label>
-                <input
-                  type="number"
-                  value={thresholdHr}
-                  onChange={(e) => setThresholdHr(e.target.value)}
-                  placeholder="172"
-                  className="h-10 w-full px-3 py-2 glass-input rounded-xl text-xs font-mono font-semibold"
-                />
-              </div>
-            </div>
-
-            <div className="flex items-center justify-between mb-6">
-              {recordsSavedAlert ? (
-                <span className="text-xs font-bold text-emerald-800 dark:text-emerald-300 bg-emerald-100 dark:bg-emerald-950/80 px-3 py-1.5 rounded-lg border border-emerald-300 dark:border-emerald-700 animate-pulse">
-                  ✓ 러닝 PB & 심박수가 성공적으로 저장되었습니다.
-                </span>
-              ) : <div />}
-
-              <button
-                type="submit"
-                disabled={isSavingRecords}
-                className="h-10 sm:h-11 w-full sm:w-auto px-5 text-xs sm:text-sm font-bold text-white bg-gradient-to-r from-emerald-600 to-emerald-700 hover:from-emerald-500 hover:to-emerald-600 rounded-xl transition-all shadow-md shadow-emerald-900/30 flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 border border-emerald-400/30"
-              >
-                <Save className="w-4 h-4" />
-                <span>{isSavingRecords ? '저장 중...' : '러닝 정보 저장'}</span>
-              </button>
-            </div>
-          </form>
-
-          {/* 5대 심박존 (Zone 1 ~ Zone 5) 시각화 */}
-          <div className="pt-4 border-t border-stone-200 dark:border-stone-800">
-            <div className="flex items-center justify-between mb-2.5">
-              <h3 className="text-xs sm:text-sm font-bold text-stone-900 dark:text-white flex items-center gap-1.5">
-                <Heart className="w-4 h-4 text-rose-600 dark:text-rose-400" />
-                <span>러너 맞춤 심박 트레이닝 존 (Heart Rate Zones)</span>
-              </h3>
-              <span className="text-[10px] text-stone-500 dark:text-stone-400">최대 {maxHr || 190} bpm / 역치 {thresholdHr || 172} bpm</span>
-            </div>
-
-            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
-              {hrZones.map((z) => (
-                <div
-                  key={z.zone}
-                  className="p-2.5 rounded-xl bg-stone-50 dark:bg-stone-800/90 border border-stone-200 dark:border-stone-750 flex flex-col justify-between shadow-2xs"
-                >
-                  <div className="flex items-center justify-between mb-1">
-                    <span className="text-xs font-bold text-stone-900 dark:text-white">Zone {z.zone}</span>
-                    <span
-                      className="w-2 h-2 rounded-full"
-                      style={{ backgroundColor: z.color }}
-                    />
-                  </div>
-                  <div className="text-[11px] font-medium text-stone-600 dark:text-stone-300 truncate">
-                    {z.nameKo.split(' ')[0]}
-                  </div>
-                  <div className="text-sm sm:text-base font-extrabold font-athletic text-emerald-800 dark:text-emerald-300 my-0.5">
-                    {z.minHr}~{z.maxHr} <span className="text-[10px] font-normal text-stone-500 dark:text-stone-400">bpm</span>
-                  </div>
-                  <div className="text-[10px] text-stone-500 dark:text-stone-400 font-mono">{z.pctRange}</div>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {/* Jack Daniels VDOT 훈련 페이스 표 */}
-          {trainingPaces && (
-            <div className="mt-4 pt-3.5 border-t border-stone-200 dark:border-stone-800">
-              <h3 className="text-xs sm:text-sm font-bold text-stone-900 dark:text-white mb-2.5 flex items-center gap-1.5">
-                <Award className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                <span>VDOT 기준 권장 훈련 페이스 (Training Paces)</span>
-              </h3>
-
-              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 text-xs">
-                <div className="p-2.5 rounded-xl bg-stone-50 dark:bg-stone-800/90 border border-stone-200 dark:border-stone-750 shadow-2xs">
-                  <div className="text-stone-500 dark:text-stone-400 text-[11px]">이지 (E-Pace)</div>
-                  <div className="text-xs sm:text-sm font-bold text-emerald-800 dark:text-emerald-300 font-athletic mt-0.5">
-                    {trainingPaces.easyPaceRange.min} ~ {trainingPaces.easyPaceRange.max}
-                  </div>
-                </div>
-                <div className="p-2.5 rounded-xl bg-stone-50 dark:bg-stone-800/90 border border-stone-200 dark:border-stone-750 shadow-2xs">
-                  <div className="text-stone-500 dark:text-stone-400 text-[11px]">마라톤 (M-Pace)</div>
-                  <div className="text-xs sm:text-sm font-bold text-rose-900 dark:text-rose-300 font-athletic mt-0.5">
-                    {trainingPaces.marathonPace.pace}
-                  </div>
-                </div>
-                <div className="p-2.5 rounded-xl bg-stone-50 dark:bg-stone-800/90 border border-stone-200 dark:border-stone-750 shadow-2xs">
-                  <div className="text-stone-500 dark:text-stone-400 text-[11px]">역치 (T-Pace)</div>
-                  <div className="text-xs sm:text-sm font-bold text-amber-800 dark:text-amber-300 font-athletic mt-0.5">
-                    {trainingPaces.thresholdPace.pace}
-                  </div>
-                </div>
-                <div className="p-2.5 rounded-xl bg-stone-50 dark:bg-stone-800/90 border border-stone-200 dark:border-stone-750 shadow-2xs">
-                  <div className="text-stone-500 dark:text-stone-400 text-[11px]">인터벌 (I-Pace)</div>
-                  <div className="text-xs sm:text-sm font-bold text-rose-800 dark:text-rose-300 font-athletic mt-0.5">
-                    {trainingPaces.intervalPace.pace}
-                  </div>
-                </div>
-                <div className="p-2.5 rounded-xl bg-stone-50 dark:bg-stone-800/90 border border-stone-200 dark:border-stone-750 shadow-2xs col-span-2 sm:col-span-1">
-                  <div className="text-stone-500 dark:text-stone-400 text-[11px]">반복 (R-Pace)</div>
-                  <div className="text-xs sm:text-sm font-bold text-purple-800 dark:text-purple-300 font-athletic mt-0.5">
-                    {trainingPaces.repetitionPace.pace}
-                  </div>
-                </div>
-              </div>
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* Tab 5: 러닝 목표 & AI 실현 타당성 분석 */}
+      {/* Tab 4: 러닝 목표 & AI 실현 타당성 분석 */}
       {currentTab === 'goals' && (
         <div
           id="running-goals-card"
