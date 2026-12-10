@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, Suspense } from 'react';
+import { PlusCircle, Timer } from 'lucide-react';
 import { Header } from './components/Header';
 import { TabsNav, TabKey } from './components/TabsNav';
 import { TabMyInfo } from './components/TabMyInfo';
@@ -6,7 +7,6 @@ import { SecurityPromptModal } from './components/SecurityPromptModal';
 import { DashboardAnalyticsDeck, DashboardAnalyticsTab } from './components/DashboardAnalyticsDeck';
 import { DashboardKpiGrid } from './components/DashboardKpiGrid';
 import { MarathonDDayHeroWidget } from './components/MarathonDDayHeroWidget';
-import { StadiumTrackBackground } from './components/StadiumTrackBackground';
 import { ThemeProvider } from './lib/themeContext';
 
 import { TabRunningRecords } from './components/TabRunningRecords';
@@ -469,97 +469,110 @@ export default function App() {
 
   return (
     <ThemeProvider>
-      <div className="relative min-h-screen text-stone-800 dark:text-stone-100 flex flex-col items-center justify-start p-3 sm:p-6 lg:p-8 transition-colors duration-200">
-        {/* 
-          1. 배경화면: 따사로운 봄 햇살 아래 푸른 잔디밭과 붉은 우레탄/클레이 육상 트랙이 펼쳐진 야외 운동장 배경
-          2027 경주마라톤 버건디 컬러 & 싱그러운 봄의 초록 잔디 테마 (다크 모드 시 몰입감 넘치는 야간 스타디움 조명 연출)
-        */}
-        <StadiumTrackBackground />
-
-        {/* Main Glassmorphism Container */}
-        <div className="relative z-10 w-full max-w-5xl lg:max-w-7xl xl:max-w-[1400px] mx-auto flex flex-col smooth-scroll-surface">
-          {/* Header */}
-          <Header
-            currentVDOT={currentVDOT}
-            races={races}
-            isSyncing={isSyncing}
-            sessionsCount={trainingSessions.length}
-            lastSyncedAt={lastSyncedAt}
-            onManualSync={() => syncCloudData(true)}
-            onOpenDbConfig={() => setIsDbModalOpen(true)}
-          />
-
-          {/* Sync Success / Notification Toast */}
-          {syncToastMessage && (
-            <div className="fixed bottom-6 right-6 z-50 animate-bounce">
-              <div className="px-4 py-3 rounded-2xl bg-emerald-900/95 text-white font-bold text-xs sm:text-sm shadow-xl border border-emerald-500 flex items-center gap-2.5 backdrop-blur-md">
-                <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping" />
-                <span>{syncToastMessage}</span>
-              </div>
-            </div>
-          )}
-
-          {/* Cloud Hydration Banner on Fresh Load */}
-          {isSyncing && trainingSessions.length === 0 && (
-            <div className="w-full mb-4 p-3 rounded-2xl bg-emerald-50/90 dark:bg-emerald-950/70 border border-emerald-300 dark:border-emerald-700/80 shadow-sm flex items-center justify-between gap-3 text-xs text-emerald-950 dark:text-emerald-200">
-              <div className="flex items-center gap-2.5">
-                <div className="w-4 h-4 border-2 border-emerald-600 border-t-transparent rounded-full animate-spin shrink-0" />
-                <span className="font-bold">클라우드에서 러닝 기록과 훈련 데이터를 동기화하고 있습니다...</span>
-              </div>
-              <span className="text-[10px] text-emerald-700 dark:text-emerald-400 font-mono">실시간 연결 중</span>
-            </div>
-          )}
-
-          {/* 1. Top Hero 2-Column Layout (lg+: Crew Poster 1/3 + D-Day & 4-KPI Grid 2/3; <lg: Poster -> D-Day stack) */}
-          <section
-            aria-label="크루 포스터 및 핵심 대시보드"
-            className="w-full grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-6 lg:items-start mb-6"
-          >
-            {/* Left (1/3 on lg+): Joyful Run Crew Poster Card */}
-            <figure className="lg:col-span-4 w-full flex flex-col rounded-2xl sm:rounded-3xl overflow-hidden border border-emerald-600/20 dark:border-stone-800 bg-white/95 dark:bg-stone-900/95 shadow-lg transition-colors">
-              <div className="px-6 pt-5 pb-1 lg:p-0">
-                <div className="relative w-full aspect-[3/4] overflow-hidden rounded-xl lg:rounded-none bg-stone-100 dark:bg-stone-950">
-                  {!posterImgError ? (
-                    <img
-                      src="/joyfulrun-crew.jpg"
-                      alt="JOYFUL RUN RUNNING CREW 팝아트 러너 포스터 (배번 1140–1144)"
-                      referrerPolicy="no-referrer"
-                      onError={() => setPosterImgError(true)}
-                      className="w-full h-full object-cover object-center block"
-                    />
-                  ) : (
-                    <div className="w-full h-full flex flex-col items-center justify-center p-6 text-center bg-gradient-to-br from-rose-900 via-stone-900 to-emerald-950 text-stone-100">
-                      <span className="text-2xl font-black font-athletic tracking-tight">
-                        JOYFUL RUN
-                      </span>
-                      <span className="text-xs font-mono text-stone-300 mt-1">
-                        RUNNING CREW · 1140–1144
-                      </span>
-                    </div>
-                  )}
+      <div className="relative min-h-screen bg-[#F4F5F7] dark:bg-[#0F1115] text-stone-800 dark:text-stone-100 flex flex-col items-center justify-start transition-colors duration-200">
+        {/* Main Widescreen Studio Container */}
+        <div className="relative z-10 w-full max-w-5xl lg:max-w-[1680px] xl:max-w-[1720px] mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-6 lg:py-8 smooth-scroll-surface">
+          {/* Desktop 2-Column Split (lg+: Left Sticky 32% Poster + Quick Actions | Right 68% Workspace; <lg: 1-Column Stack) */}
+          <div className="flex flex-col lg:flex-row lg:items-start lg:gap-7 xl:gap-8">
+            {/* Left Aside: Sticky 3:4 Joyful Run Crew Poster + 2 Quick Actions */}
+            <aside className="w-full lg:w-[32%] lg:shrink-0 lg:sticky lg:top-6 lg:self-start mb-5 lg:mb-0 space-y-3">
+              <figure className="w-full flex flex-col rounded-2xl sm:rounded-3xl overflow-hidden border border-emerald-600/20 dark:border-stone-800 bg-white/95 dark:bg-stone-900/95 shadow-lg transition-colors">
+                <div className="px-6 pt-5 pb-1 lg:p-0">
+                  <div className="relative w-full aspect-[3/4] overflow-hidden rounded-xl lg:rounded-none bg-stone-100 dark:bg-stone-950">
+                    {!posterImgError ? (
+                      <img
+                        src="/joyfulrun-crew.jpg"
+                        alt="JOYFUL RUN RUNNING CREW 팝아트 러너 포스터 (배번 1140–1144)"
+                        referrerPolicy="no-referrer"
+                        onError={() => setPosterImgError(true)}
+                        className="w-full h-full object-cover object-center block"
+                      />
+                    ) : (
+                      <div className="w-full h-full flex flex-col items-center justify-center p-6 text-center bg-gradient-to-br from-rose-900 via-stone-900 to-emerald-950 text-stone-100">
+                        <span className="text-2xl font-black font-athletic tracking-tight">
+                          JOYFUL RUN
+                        </span>
+                        <span className="text-xs font-mono text-stone-300 mt-1">
+                          RUNNING CREW · 1140–1144
+                        </span>
+                      </div>
+                    )}
+                  </div>
                 </div>
-              </div>
-              <figcaption className="px-4 py-2.5 border-t border-stone-200/80 dark:border-stone-800 bg-white/95 dark:bg-stone-900/95 flex items-center justify-between gap-2 text-[11px] font-semibold tracking-wide text-stone-600 dark:text-stone-300 shrink-0">
-                <span className="whitespace-nowrap">JOYFUL RUN CREW</span>
-                <span className="font-mono tabular-nums text-stone-500 dark:text-stone-400 whitespace-nowrap shrink-0">
-                  23thHangangMarathon
-                </span>
-              </figcaption>
-            </figure>
+                <figcaption className="px-4 py-2.5 border-t border-stone-200/80 dark:border-stone-800 bg-white/95 dark:bg-stone-900/95 flex items-center justify-between gap-2 text-[11px] font-semibold tracking-wide text-stone-600 dark:text-stone-300 shrink-0">
+                  <span className="whitespace-nowrap">JOYFUL RUN CREW</span>
+                  <span className="font-mono tabular-nums text-stone-500 dark:text-stone-400 whitespace-nowrap shrink-0">
+                    23thHangangMarathon
+                  </span>
+                </figcaption>
+              </figure>
 
-            {/* Right (2/3 on lg+): Target Race D-Day Hero + Desktop 2x2 KPI Summary Grid */}
-            <div className="lg:col-span-8 min-w-0 flex flex-col gap-4">
-              <div className="[&>section]:mb-0">
-                <MarathonDDayHeroWidget
-                  races={races}
-                  goals={runningGoals}
-                  onNavigateToRaces={handleNavigateToRaces}
-                  onNavigateToGoals={handleNavigateToGoals}
-                  onNavigateToPlan={handleNavigateToPlan}
-                  onUpdateRace={handleUpdateRace}
-                />
+              {/* Quick Actions */}
+              <div className="grid grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setIsTodayWorkoutModalOpen(true)}
+                  className="h-11 rounded-xl border text-xs font-bold inline-flex items-center justify-center gap-1.5 px-3 transition-colors cursor-pointer whitespace-nowrap shadow-xs bg-white border-stone-200 text-stone-700 hover:border-emerald-500 hover:text-emerald-700 hover:bg-emerald-50/70 dark:bg-stone-900 dark:border-stone-800 dark:text-stone-200 dark:hover:border-emerald-500/70 dark:hover:text-emerald-300 dark:hover:bg-emerald-950/40"
+                >
+                  <PlusCircle className="w-4 h-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                  <span>+ 오늘 훈련 등록</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIsPaceCalcOpen(true)}
+                  className="h-11 rounded-xl border text-xs font-bold inline-flex items-center justify-center gap-1.5 px-3 transition-colors cursor-pointer whitespace-nowrap shadow-xs bg-white border-stone-200 text-stone-700 hover:border-emerald-500 hover:text-emerald-700 hover:bg-emerald-50/70 dark:bg-stone-900 dark:border-stone-800 dark:text-stone-200 dark:hover:border-emerald-500/70 dark:hover:text-emerald-300 dark:hover:bg-emerald-950/40"
+                >
+                  <Timer className="w-4 h-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                  <span>페이스 계산기</span>
+                </button>
               </div>
+            </aside>
 
+            {/* Right Workspace (68% on lg+): Header -> D-Day -> 4-Col KPI -> 2-Col Board -> TabsNav -> Main -> Backup -> Footer */}
+            <div className="w-full lg:w-[68%] min-w-0 flex flex-col">
+              {/* Header */}
+              <Header
+                currentVDOT={currentVDOT}
+                races={races}
+                isSyncing={isSyncing}
+                sessionsCount={trainingSessions.length}
+                lastSyncedAt={lastSyncedAt}
+                onManualSync={() => syncCloudData(true)}
+                onOpenDbConfig={() => setIsDbModalOpen(true)}
+              />
+
+              {/* Sync Success / Notification Toast */}
+              {syncToastMessage && (
+                <div className="fixed bottom-6 right-6 z-50 animate-bounce">
+                  <div className="px-4 py-3 rounded-2xl bg-emerald-900/95 text-white font-bold text-xs sm:text-sm shadow-xl border border-emerald-500 flex items-center gap-2.5 backdrop-blur-md">
+                    <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping" />
+                    <span>{syncToastMessage}</span>
+                  </div>
+                </div>
+              )}
+
+              {/* Cloud Hydration Banner on Fresh Load */}
+              {isSyncing && trainingSessions.length === 0 && (
+                <div className="w-full mb-4 p-3 rounded-2xl bg-emerald-50/90 dark:bg-emerald-950/70 border border-emerald-300 dark:border-emerald-700/80 shadow-sm flex items-center justify-between gap-3 text-xs text-emerald-950 dark:text-emerald-200">
+                  <div className="flex items-center gap-2.5">
+                    <div className="w-4 h-4 border-2 border-emerald-600 border-t-transparent rounded-full animate-spin shrink-0" />
+                    <span className="font-bold">클라우드에서 러닝 기록과 훈련 데이터를 동기화하고 있습니다...</span>
+                  </div>
+                  <span className="text-[10px] text-emerald-700 dark:text-emerald-400 font-mono">실시간 연결 중</span>
+                </div>
+              )}
+
+              {/* 1. Nearest Marathon Target Race D-Day Hero Widget */}
+              <MarathonDDayHeroWidget
+                races={races}
+                goals={runningGoals}
+                onNavigateToRaces={handleNavigateToRaces}
+                onNavigateToGoals={handleNavigateToGoals}
+                onNavigateToPlan={handleNavigateToPlan}
+                onUpdateRace={handleUpdateRace}
+              />
+
+              {/* 2. Desktop 4-Column KPI Summary Strip (hidden below lg) */}
               <DashboardKpiGrid
                 sessions={trainingSessions}
                 records={runningRecords}
@@ -568,30 +581,37 @@ export default function App() {
                 weeklyPlan={weeklyPlan}
                 weeklyPlanSettings={weeklyPlanSettings}
               />
-            </div>
-          </section>
 
-          {/* 2. Unified Dashboard Analytics Deck (최근 7일, 주간, PB, 러닝목표) */}
-          <DashboardAnalyticsDeck
-            sessions={trainingSessions}
-            records={runningRecords}
-            goals={runningGoals}
-            activeTab={dashboardTab}
-            onChangeTab={setDashboardTab}
-            onSaveRecords={handleSaveRecords}
-            onSaveGoals={handleSaveGoals}
-            onOpenPaceCalculator={() => setIsPaceCalcOpen(true)}
-            onNavigateToRecords={() => setActiveTab('running_records')}
-          />
+              {/* 3. Wide 2-Column Analytics & Heatmap Board */}
+              <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 mb-6">
+                <div className="xl:col-span-8 min-w-0 [&>section]:mb-0">
+                  <DashboardAnalyticsDeck
+                    sessions={trainingSessions}
+                    records={runningRecords}
+                    goals={runningGoals}
+                    activeTab={dashboardTab}
+                    onChangeTab={setDashboardTab}
+                    onSaveRecords={handleSaveRecords}
+                    onSaveGoals={handleSaveGoals}
+                    onOpenPaceCalculator={() => setIsPaceCalcOpen(true)}
+                    onNavigateToRecords={() => setActiveTab('running_records')}
+                  />
+                </div>
+                <div className="xl:col-span-4 min-w-0 [&>section]:mb-0">
+                  <Suspense fallback={null}>
+                    <AnnualRunningHeatmap sessions={trainingSessions} />
+                  </Suspense>
+                </div>
+              </div>
 
-          {/* 3 Main Tabs Nav (내 정보, 러닝기록, 마라톤 대회) */}
-          <TabsNav
-            activeTab={activeTab}
-            onChangeTab={setActiveTab}
-            shoesCount={shoes.length}
-            sessionsCount={trainingSessions.length}
-            racesCount={races.length}
-          />
+              {/* 4. Main Tabs Nav (내 정보, 러닝기록, 훈련계획, 마라톤 대회) */}
+              <TabsNav
+                activeTab={activeTab}
+                onChangeTab={setActiveTab}
+                shoesCount={shoes.length}
+                sessionsCount={trainingSessions.length}
+                racesCount={races.length}
+              />
 
           {/* Connected Tab Content Deck Container - Seamlessly united with active tab */}
           <main className="w-full pb-16 pt-6 px-1 sm:px-3 rounded-b-2xl sm:rounded-b-3xl bg-white/95 dark:bg-stone-900/95 border-b-2 border-x-2 border-emerald-600/30 dark:border-emerald-500/30 shadow-xl mb-8 text-stone-800 dark:text-stone-100 transition-colors">
@@ -692,36 +712,33 @@ export default function App() {
           )}
         </main>
 
-        {/* Annual Running Activity Heatmap (GitHub Grass Contribution Graph) */}
-        <Suspense fallback={null}>
-          <AnnualRunningHeatmap sessions={trainingSessions} />
-        </Suspense>
+              {/* Data Loss Prevention: Local JSON Export & Import Section */}
+              <Suspense fallback={null}>
+                <DataBackupSection
+                  physicalInfo={physicalInfo}
+                  shoes={shoes}
+                  races={races}
+                  runningRecords={runningRecords}
+                  runningGoals={runningGoals}
+                  trainingSessions={trainingSessions}
+                  weeklyPlan={weeklyPlan}
+                  weeklyPlanSettings={weeklyPlanSettings}
+                  onRestoreSuccess={handleRestoreSuccess}
+                />
+              </Suspense>
 
-        {/* Data Loss Prevention: Local JSON Export & Import Section */}
-        <Suspense fallback={null}>
-          <DataBackupSection
-            physicalInfo={physicalInfo}
-            shoes={shoes}
-            races={races}
-            runningRecords={runningRecords}
-            runningGoals={runningGoals}
-            trainingSessions={trainingSessions}
-            weeklyPlan={weeklyPlan}
-            weeklyPlanSettings={weeklyPlanSettings}
-            onRestoreSuccess={handleRestoreSuccess}
-          />
-        </Suspense>
-
-        {/* Footer */}
-        <footer className="w-full text-center py-6 text-xs text-stone-600 dark:text-stone-400 border-t border-emerald-900/15 dark:border-stone-800">
-          <p className="mb-1 font-semibold text-emerald-950 dark:text-emerald-400">
-            PaceMaster · 2027 경주마라톤 정조준 러닝 대시보드
-          </p>
-          <p className="text-[11px] text-stone-500 dark:text-stone-400">
-            Firebase Firestore Multi-device Cloud Sync Ready · Gyeongju Marathon Heritage Edition
-          </p>
-        </footer>
-      </div>
+              {/* Footer */}
+              <footer className="w-full text-center py-6 text-xs text-stone-600 dark:text-stone-400 border-t border-emerald-900/15 dark:border-stone-800">
+                <p className="mb-1 font-semibold text-emerald-950 dark:text-emerald-400">
+                  PaceMaster · 2027 경주마라톤 정조준 러닝 대시보드
+                </p>
+                <p className="text-[11px] text-stone-500 dark:text-stone-400">
+                  Firebase Firestore Multi-device Cloud Sync Ready · Gyeongju Marathon Heritage Edition
+                </p>
+              </footer>
+            </div>
+          </div>
+        </div>
 
       {/* Security Verification Modal */}
       <SecurityPromptModal />

@@ -48,17 +48,17 @@ export const Header: React.FC<HeaderProps> = ({
 
   return (
     <WeatherProvider>
-      <header className="w-full glass-panel rounded-2xl p-4 sm:p-6 mb-6 border border-emerald-700/20 dark:border-emerald-500/25 shadow-md">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <header className="w-full glass-panel rounded-2xl p-3 sm:p-4 mb-4 border border-emerald-700/20 dark:border-emerald-500/25 shadow-md">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-2.5 sm:gap-3">
           {/* Brand & Title */}
-          <div className="flex items-center gap-3.5">
-            <div className="p-3 bg-gradient-to-br from-rose-800 to-rose-950 text-white rounded-2xl shadow-md shadow-rose-950/20 flex items-center justify-center border border-rose-700/40">
-              <Flame className="w-7 h-7 text-amber-300" />
+          <div className="flex items-center gap-2.5">
+            <div className="p-2 bg-gradient-to-br from-rose-800 to-rose-950 text-white rounded-xl shadow-md shadow-rose-950/20 flex items-center justify-center border border-rose-700/40">
+              <Flame className="w-5 h-5 sm:w-6 sm:h-6 text-amber-300" />
             </div>
 
             <div>
               <div className="flex items-center gap-2">
-                <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-stone-900 dark:text-stone-100 font-athletic">
+                <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight text-stone-900 dark:text-stone-100 font-athletic">
                   PACEMASTER
                 </h1>
               </div>
@@ -66,7 +66,7 @@ export const Header: React.FC<HeaderProps> = ({
           </div>
 
           {/* Quick Stat Highlights */}
-          <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
             {/* Real-time Weather & Temperature Widget */}
             <WeatherWidget />
 
@@ -76,25 +76,25 @@ export const Header: React.FC<HeaderProps> = ({
               onClick={toggleTheme}
               aria-label={theme === 'dark' ? '라이트 모드로 전환' : '다크 모드로 전환'}
               title={theme === 'dark' ? '화사하고 밝은 라이트 모드로 전환' : '눈이 편안한 다크 모드로 전환'}
-              className={`h-11 flex-shrink-0 inline-flex items-center gap-2 px-3 rounded-xl border transition-all duration-200 cursor-pointer shadow-xs select-none ${
+              className={`h-10 flex-shrink-0 inline-flex items-center gap-1.5 px-2.5 rounded-xl border transition-all duration-200 cursor-pointer shadow-xs select-none ${
                 theme === 'dark'
                   ? 'bg-stone-850 hover:bg-stone-800 text-amber-300 border-amber-400/40 shadow-stone-950/40 ring-1 ring-amber-400/30'
                   : 'bg-stone-50/90 hover:bg-stone-100 text-stone-700 border-stone-200 shadow-stone-200/50 hover:text-stone-900'
               }`}
             >
               <div
-                className={`p-1.5 rounded-lg flex items-center justify-center flex-shrink-0 ${
+                className={`p-1 rounded-lg flex items-center justify-center flex-shrink-0 ${
                   theme === 'dark' ? 'bg-amber-400/20 text-amber-300' : 'bg-indigo-100 text-indigo-600'
                 }`}
               >
                 {theme === 'dark' ? (
-                  <Moon className="w-4 h-4" />
+                  <Moon className="w-3.5 h-3.5" />
                 ) : (
-                  <Sun className="w-4 h-4 animate-pulse" />
+                  <Sun className="w-3.5 h-3.5 animate-pulse" />
                 )}
               </div>
               <div className="flex flex-col justify-center text-left whitespace-nowrap">
-                <span className="text-xs sm:text-sm font-extrabold font-athletic mt-0.5 leading-none text-stone-900 dark:text-amber-300">
+                <span className="text-xs font-extrabold font-athletic mt-0.5 leading-none text-stone-900 dark:text-amber-300">
                   {theme === 'dark' ? 'Dark' : 'Light'}
                 </span>
               </div>
@@ -102,30 +102,30 @@ export const Header: React.FC<HeaderProps> = ({
 
             {/* Nearest Upcoming Race D-Day Badge */}
             {nearestUpcomingRace ? (
-              <div className="h-11 flex-shrink-0 inline-flex items-center gap-2 px-3 rounded-xl bg-gradient-to-r from-rose-900 to-rose-950 text-white border border-rose-700/60 shadow-sm">
-                <div className="p-1.5 rounded-lg bg-rose-800/80 text-amber-300 flex items-center justify-center flex-shrink-0">
-                  <Calendar className="w-4 h-4" />
+              <div className="h-10 flex-shrink-0 inline-flex items-center gap-1.5 px-2.5 rounded-xl bg-gradient-to-r from-rose-900 to-rose-950 text-white border border-rose-700/60 shadow-sm">
+                <div className="p-1 rounded-lg bg-rose-800/80 text-amber-300 flex items-center justify-center flex-shrink-0">
+                  <Calendar className="w-3.5 h-3.5" />
                 </div>
                 <div className="text-left whitespace-nowrap flex flex-col justify-center">
                   <div className="text-[10px] text-rose-200 font-medium leading-none flex items-center gap-1">
-                    <span className="truncate max-w-[85px] sm:max-w-[120px]">{nearestUpcomingRace.race.name}</span>
+                    <span className="truncate max-w-[85px] sm:max-w-[115px]">{nearestUpcomingRace.race.name}</span>
                     <span>·</span>
                     <span>{nearestUpcomingRace.race.course}</span>
                   </div>
-                  <div className="text-xs sm:text-sm font-extrabold text-amber-300 font-athletic mt-0.5 leading-none flex items-center gap-1.5">
+                  <div className="text-xs font-extrabold text-amber-300 font-athletic mt-0.5 leading-none flex items-center gap-1.5">
                     <span>{nearestUpcomingRace.dDay.text}</span>
                     <span className="text-[10px] text-rose-300 font-mono font-normal">({nearestUpcomingRace.race.date})</span>
                   </div>
                 </div>
               </div>
             ) : (
-              <div className="h-11 flex-shrink-0 inline-flex items-center gap-2 px-3 rounded-xl bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-800/60 text-rose-900 dark:text-rose-200 shadow-xs">
-                <div className="p-1.5 rounded-lg bg-rose-100 dark:bg-rose-900/60 text-rose-700 dark:text-rose-400 flex items-center justify-center flex-shrink-0">
-                  <Calendar className="w-4 h-4" />
+              <div className="h-10 flex-shrink-0 inline-flex items-center gap-1.5 px-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-800/60 text-rose-900 dark:text-rose-200 shadow-xs">
+                <div className="p-1 rounded-lg bg-rose-100 dark:bg-rose-900/60 text-rose-700 dark:text-rose-400 flex items-center justify-center flex-shrink-0">
+                  <Calendar className="w-3.5 h-3.5" />
                 </div>
                 <div className="text-left whitespace-nowrap flex flex-col justify-center">
                   <div className="text-[10px] text-stone-500 dark:text-stone-400 font-medium leading-none">목표 대회</div>
-                  <div className="text-xs sm:text-sm font-bold text-rose-900 dark:text-rose-300 font-athletic mt-0.5 leading-none">D-Day 카운터</div>
+                  <div className="text-xs font-bold text-rose-900 dark:text-rose-300 font-athletic mt-0.5 leading-none">D-Day 카운터</div>
                 </div>
               </div>
             )}
@@ -137,27 +137,27 @@ export const Header: React.FC<HeaderProps> = ({
                 onClick={onManualSync}
                 disabled={isSyncing}
                 title={isSyncing ? '클라우드와 동기화 진행 중...' : '클라우드 최신 데이터 지금 동기화하기'}
-                className={`h-11 flex-shrink-0 inline-flex items-center gap-2 px-3 rounded-xl border transition-all duration-200 cursor-pointer shadow-xs select-none ${
+                className={`h-10 flex-shrink-0 inline-flex items-center gap-1.5 px-2.5 rounded-xl border transition-all duration-200 cursor-pointer shadow-xs select-none ${
                   isSyncing
                     ? 'bg-emerald-50 dark:bg-emerald-950/60 border-emerald-300 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300'
                     : 'bg-stone-50/90 hover:bg-emerald-50/80 dark:bg-stone-800/80 dark:hover:bg-stone-750 text-stone-700 dark:text-stone-200 border-stone-200 dark:border-stone-700 hover:border-emerald-300 dark:hover:border-emerald-700'
                 }`}
               >
                 <div
-                  className={`p-1.5 rounded-lg flex items-center justify-center flex-shrink-0 ${
+                  className={`p-1 rounded-lg flex items-center justify-center flex-shrink-0 ${
                     isSyncing
                       ? 'bg-emerald-200 dark:bg-emerald-900/80 text-emerald-800 dark:text-emerald-300'
                       : 'bg-emerald-100 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-400'
                   }`}
                 >
-                  <RefreshCw className={`w-4 h-4 ${isSyncing ? 'animate-spin' : ''}`} />
+                  <RefreshCw className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin' : ''}`} />
                 </div>
                 <div className="text-left whitespace-nowrap flex flex-col justify-center">
                   <div className="text-[10px] text-stone-500 dark:text-stone-400 font-medium leading-none flex items-center gap-1">
                     <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 inline-block animate-pulse" />
                     <span>클라우드 동기화</span>
                   </div>
-                  <div className="text-xs sm:text-sm font-bold text-emerald-900 dark:text-emerald-300 font-athletic mt-0.5 leading-none">
+                  <div className="text-xs font-bold text-emerald-900 dark:text-emerald-300 font-athletic mt-0.5 leading-none">
                     {isSyncing ? '동기화 중...' : `${sessionsCount || 0}회 세션 연동`}
                   </div>
                 </div>
@@ -166,9 +166,9 @@ export const Header: React.FC<HeaderProps> = ({
           </div>
         </div>
 
-        {/* 3-Day Weather Forecast Summary: Visible on PC/Tablet (md:block), Hidden on Mobile */}
-        <div className="hidden md:block">
-          <ThreeDayWeatherForecast />
+        {/* 3-Day Weather Forecast Slim Strip */}
+        <div className="mt-2">
+          <ThreeDayWeatherForecast variant="strip" />
         </div>
       </header>
     </WeatherProvider>

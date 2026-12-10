@@ -20,7 +20,7 @@
   body {
     font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, system-ui, Roboto, sans-serif;
     color: #1c1917;
-    background-color: #f3f7f2;
+    background-color: #F4F5F7;
     overflow-x: hidden;
     word-break: keep-all;
     overflow-wrap: break-word;
@@ -34,7 +34,7 @@
   body.dark-theme,
   html.dark body {
     color: #f3f4f6;
-    background-color: #0b0f15;
+    background-color: #0F1115;
     color-scheme: dark;
   }
 

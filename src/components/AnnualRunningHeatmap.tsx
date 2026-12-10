@@ -216,7 +216,12 @@ export const AnnualRunningHeatmap: React.FC<AnnualRunningHeatmapProps> = ({ sess
     }
 
     // Build precise month labels by checking each week column
-    const monthHeaderPositions: { colIndex: number; monthName: string }[] = [];
+    const monthHeaderPositions: {
+      colIndex: number;
+      month: number;
+      monthName: string;
+      isNextYear: boolean;
+    }[] = [];
     let lastLabeledMonth = -1;
 
     weeksList.forEach((week, wIdx) => {
@@ -229,7 +234,9 @@ export const AnnualRunningHeatmap: React.FC<AnnualRunningHeatmapProps> = ({ sess
         if (!prev || wIdx - prev.colIndex >= 2) {
           monthHeaderPositions.push({
             colIndex: wIdx,
+            month: startOfMonthCell.month,
             monthName: MONTH_NAMES[startOfMonthCell.month],
+            isNextYear: startOfMonthCell.date.getFullYear() > selectedYear,
           });
           lastLabeledMonth = startOfMonthCell.month;
         }
@@ -275,23 +282,30 @@ export const AnnualRunningHeatmap: React.FC<AnnualRunningHeatmapProps> = ({ sess
     };
   }, [sessionsByDate, selectedYear]);
 
-  // Auto-scroll to the rightmost (recent) weeks on mount
+  // Auto-scroll to the rightmost (recent) weeks on mount when scrollable
   useEffect(() => {
-    if (scrollContainerRef.current) {
-      scrollContainerRef.current.scrollLeft = scrollContainerRef.current.scrollWidth;
-    }
+    const syncScroll = () => {
+      const el = scrollContainerRef.current;
+      if (!el) return;
+      el.scrollLeft = el.scrollWidth > el.clientWidth ? el.scrollWidth : 0;
+    };
+    syncScroll();
+    window.addEventListener('resize', syncScroll);
+    return () => window.removeEventListener('resize', syncScroll);
   }, [weeks]);
 
   // Color classes for intensity levels
   const getCellClasses = (cell: DayCell) => {
     if (cell.isFuture) {
-      return 'bg-stone-200/40 dark:bg-stone-800/40 border-stone-200 dark:border-stone-800 opacity-40 cursor-default';
+      return 'bg-stone-200/40 dark:bg-stone-800/40 border-stone-200 dark:border-stone-800 xl:border-0 rounded-[3px] xl:rounded-[1.5px] opacity-40 cursor-default';
     }
 
-    let base = 'transition-transform hover:scale-125 hover:z-20 cursor-pointer rounded-[3px] border ';
+    let base =
+      'transition-transform hover:scale-125 hover:z-20 cursor-pointer rounded-[3px] xl:rounded-[1.5px] border xl:border-0 ';
 
     if (cell.isToday) {
-      base += 'ring-2 ring-emerald-600 ring-offset-1 ring-offset-white dark:ring-offset-stone-900 ';
+      base +=
+        'ring-2 xl:ring-1 ring-emerald-600 ring-offset-1 xl:ring-offset-0 ring-offset-white dark:ring-offset-stone-900 ';
     }
 
     switch (cell.level) {
@@ -302,25 +316,28 @@ export const AnnualRunningHeatmap: React.FC<AnnualRunningHeatmapProps> = ({ sess
       case 2:
         return base + 'bg-emerald-300 dark:bg-emerald-700 border-emerald-400 dark:border-emerald-600';
       case 1:
-        return base + 'bg-emerald-100 dark:bg-emerald-900/60 border-emerald-200 dark:border-emerald-800';
+        return base + 'bg-emerald-100 xl:bg-emerald-200 dark:bg-emerald-900/60 border-emerald-200 dark:border-emerald-800';
       default:
-        return base + 'bg-stone-100 dark:bg-stone-800 border-stone-200 dark:border-stone-750 hover:border-stone-300 dark:hover:border-stone-600';
+        return (
+          base +
+          'bg-stone-100 xl:bg-stone-200/75 dark:bg-stone-800 border-stone-200 dark:border-stone-750 hover:border-stone-300 dark:hover:border-stone-600'
+        );
     }
   };
 
   return (
-    <section className="w-full glass-panel rounded-2xl p-5 sm:p-6 mb-6 border border-emerald-600/20 dark:border-stone-800 bg-white/95 dark:bg-stone-900/95 shadow-md relative overflow-hidden text-stone-800 dark:text-stone-100">
+    <section className="w-full glass-panel rounded-2xl p-5 sm:p-6 xl:p-4 mb-6 border border-emerald-600/20 dark:border-stone-800 bg-white/95 dark:bg-stone-900/95 shadow-md relative overflow-hidden text-stone-800 dark:text-stone-100">
       {/* Header & Controls */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-5 pb-4 border-b border-stone-200 dark:border-stone-800 relative z-10">
-        <div className="flex items-center gap-3">
-          <div className="p-2.5 rounded-xl bg-gradient-to-br from-rose-800 to-rose-950 text-white border border-rose-700/40 shadow-sm">
-            <Footprints className="w-5 h-5 text-amber-300" />
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 xl:gap-2 mb-5 xl:mb-3 pb-4 xl:pb-2.5 border-b border-stone-200 dark:border-stone-800 relative z-10">
+        <div className="flex items-center gap-3 xl:gap-1.5 min-w-0">
+          <div className="p-2.5 xl:p-1.5 rounded-xl xl:rounded-lg bg-gradient-to-br from-rose-800 to-rose-950 text-white border border-rose-700/40 shadow-sm shrink-0">
+            <Footprints className="w-5 h-5 xl:w-3.5 xl:h-3.5 text-amber-300" />
           </div>
-          <div>
+          <div className="min-w-0">
             <div className="flex items-center gap-2">
-              <h3 className="text-base sm:text-lg font-bold text-stone-900 dark:text-white flex items-center gap-2">
-                <span>연간 러닝 활동 히트맵</span>
-                <span className="text-xs px-2.5 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-emerald-900 dark:text-emerald-300 font-bold border border-emerald-300 dark:border-emerald-700">
+              <h3 className="text-base sm:text-lg xl:text-[13px] font-bold text-stone-900 dark:text-white flex items-center gap-2 whitespace-nowrap">
+                <span className="whitespace-nowrap">연간 러닝 활동 히트맵</span>
+                <span className="xl:hidden text-xs px-2.5 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-emerald-900 dark:text-emerald-300 font-bold border border-emerald-300 dark:border-emerald-700">
                   Annual Contribution
                 </span>
               </h3>
@@ -329,12 +346,12 @@ export const AnnualRunningHeatmap: React.FC<AnnualRunningHeatmapProps> = ({ sess
         </div>
 
         {/* Calendar-style Year Navigation with Arrow Buttons */}
-        <div className="flex items-center gap-1.5 p-1 bg-stone-100 dark:bg-stone-800 rounded-xl border border-stone-200 dark:border-stone-700 text-xs self-start sm:self-auto shadow-xs">
+        <div className="flex items-center gap-1.5 xl:gap-0.5 p-1 xl:p-0.5 bg-stone-100 dark:bg-stone-800 rounded-xl xl:rounded-lg border border-stone-200 dark:border-stone-700 text-xs self-start sm:self-auto shadow-xs shrink-0">
           <button
             type="button"
             onClick={handlePrevYear}
             disabled={!hasPrevYear}
-            className={`p-1.5 rounded-lg transition-all ${
+            className={`p-1.5 xl:p-1 rounded-lg xl:rounded-md transition-all ${
               hasPrevYear
                 ? 'text-stone-700 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white hover:bg-white dark:hover:bg-stone-700 cursor-pointer active:scale-95 shadow-2xs'
                 : 'text-stone-300 dark:text-stone-600 cursor-not-allowed opacity-40'
@@ -342,11 +359,11 @@ export const AnnualRunningHeatmap: React.FC<AnnualRunningHeatmapProps> = ({ sess
             title={hasPrevYear ? `이전 연도 (${availableYears[currentYearIndex - 1]}년)로 이동` : '이전 기록 연도 없음'}
             aria-label="이전 연도"
           >
-            <ChevronLeft className="w-4 h-4" />
+            <ChevronLeft className="w-4 h-4 xl:w-3.5 xl:h-3.5" />
           </button>
 
-          <div className="px-3 py-1 flex items-center gap-1.5 font-bold font-athletic text-sm sm:text-base text-stone-900 dark:text-white tracking-wide">
-            <Calendar className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" />
+          <div className="px-3 xl:px-1.5 py-1 xl:py-0.5 flex items-center gap-1.5 font-bold font-athletic text-sm sm:text-base xl:text-xs text-stone-900 dark:text-white tracking-wide whitespace-nowrap">
+            <Calendar className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400 xl:hidden" />
             <span>{selectedYear}년</span>
           </div>
 
@@ -354,7 +371,7 @@ export const AnnualRunningHeatmap: React.FC<AnnualRunningHeatmapProps> = ({ sess
             type="button"
             onClick={handleNextYear}
             disabled={!hasNextYear}
-            className={`p-1.5 rounded-lg transition-all ${
+            className={`p-1.5 xl:p-1 rounded-lg xl:rounded-md transition-all ${
               hasNextYear
                 ? 'text-stone-700 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white hover:bg-white dark:hover:bg-stone-700 cursor-pointer active:scale-95 shadow-2xs'
                 : 'text-stone-300 dark:text-stone-600 cursor-not-allowed opacity-40'
@@ -362,118 +379,129 @@ export const AnnualRunningHeatmap: React.FC<AnnualRunningHeatmapProps> = ({ sess
             title={hasNextYear ? `다음 연도 (${availableYears[currentYearIndex + 1]}년)로 이동` : '다음 기록 연도 없음'}
             aria-label="다음 연도"
           >
-            <ChevronRight className="w-4 h-4" />
+            <ChevronRight className="w-4 h-4 xl:w-3.5 xl:h-3.5" />
           </button>
         </div>
       </div>
 
       {/* 4 Summary Stat Badges Row */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3 mb-5 relative z-10">
-        <div className="p-3 rounded-xl bg-stone-50/90 dark:bg-stone-850/90 border border-stone-200 dark:border-stone-800 shadow-2xs">
-          <div className="text-[11px] text-stone-500 dark:text-stone-400 flex items-center justify-between mb-1">
-            <span>{selectedYear}년 누적 거리</span>
-            <TrendingUp className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" />
+      <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-2 gap-2.5 sm:gap-3 xl:gap-2 mb-5 xl:mb-3 relative z-10">
+        <div className="p-3 xl:p-2.5 rounded-xl bg-stone-50/90 dark:bg-stone-850/90 border border-stone-200 dark:border-stone-800 shadow-2xs min-w-0">
+          <div className="text-[11px] xl:text-[10px] text-stone-500 dark:text-stone-400 flex items-center justify-between gap-1 mb-1 xl:mb-0.5">
+            <span className="truncate">{selectedYear}년 누적 거리</span>
+            <TrendingUp className="w-3.5 h-3.5 xl:w-3 xl:h-3 text-emerald-700 dark:text-emerald-400 shrink-0" />
           </div>
           <div className="flex items-baseline gap-1">
-            <span className="text-xl sm:text-2xl font-black text-stone-900 dark:text-white font-athletic">
+            <span className="text-xl sm:text-2xl xl:text-base font-black text-stone-900 dark:text-white font-athletic tabular-nums leading-tight">
               {stats.totalDist.toFixed(1)}
             </span>
-            <span className="text-xs font-bold text-emerald-800 dark:text-emerald-400">km</span>
+            <span className="text-xs xl:text-[10px] font-bold text-emerald-800 dark:text-emerald-400">km</span>
           </div>
-          <div className="text-[10px] text-stone-500 dark:text-stone-400 mt-0.5 whitespace-nowrap">총 {stats.totalRuns}회 세션</div>
+          <div className="text-[10px] xl:text-[9px] text-stone-500 dark:text-stone-400 mt-0.5 truncate whitespace-nowrap">
+            총 {stats.totalRuns}회 세션
+          </div>
         </div>
 
-        <div className="p-3 rounded-xl bg-stone-50/90 dark:bg-stone-850/90 border border-stone-200 dark:border-stone-800 shadow-2xs">
-          <div className="text-[11px] text-stone-500 dark:text-stone-400 flex items-center justify-between mb-1">
-            <span className="whitespace-nowrap">달린 날 (활동 빈도)</span>
-            <Calendar className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400 flex-shrink-0" />
+        <div className="p-3 xl:p-2.5 rounded-xl bg-stone-50/90 dark:bg-stone-850/90 border border-stone-200 dark:border-stone-800 shadow-2xs min-w-0">
+          <div className="text-[11px] xl:text-[10px] text-stone-500 dark:text-stone-400 flex items-center justify-between gap-1 mb-1 xl:mb-0.5">
+            <span className="truncate whitespace-nowrap">달린 날 (활동 빈도)</span>
+            <Calendar className="w-3.5 h-3.5 xl:w-3 xl:h-3 text-emerald-700 dark:text-emerald-400 shrink-0" />
           </div>
           <div className="flex items-baseline gap-1">
-            <span className="text-xl sm:text-2xl font-black text-stone-900 dark:text-white font-athletic">
+            <span className="text-xl sm:text-2xl xl:text-base font-black text-stone-900 dark:text-white font-athletic tabular-nums leading-tight">
               {stats.activeDays}
             </span>
-            <span className="text-xs font-bold text-stone-500 dark:text-stone-400">일</span>
+            <span className="text-xs xl:text-[10px] font-bold text-stone-500 dark:text-stone-400">일</span>
           </div>
-          <div className="text-[10px] text-stone-500 dark:text-stone-400 mt-0.5 whitespace-nowrap">
+          <div className="text-[10px] xl:text-[9px] text-stone-500 dark:text-stone-400 mt-0.5 truncate whitespace-nowrap">
             {selectedYear}년 {((selectedYear % 4 === 0 && selectedYear % 100 !== 0) || (selectedYear % 400 === 0)) ? 366 : 365}일 중{' '}
             {Math.round((stats.activeDays / (((selectedYear % 4 === 0 && selectedYear % 100 !== 0) || (selectedYear % 400 === 0)) ? 366 : 365)) * 100)}% 실천
           </div>
         </div>
 
-        <div className="p-3 rounded-xl bg-stone-50/90 dark:bg-stone-850/90 border border-stone-200 dark:border-stone-800 shadow-2xs">
-          <div className="text-[11px] text-stone-500 dark:text-stone-400 flex items-center justify-between mb-1">
-            <span className="whitespace-nowrap">현재 연속 러닝</span>
-            <Flame className="w-3.5 h-3.5 text-rose-700 dark:text-rose-400 flex-shrink-0" />
+        <div className="p-3 xl:p-2.5 rounded-xl bg-stone-50/90 dark:bg-stone-850/90 border border-stone-200 dark:border-stone-800 shadow-2xs min-w-0">
+          <div className="text-[11px] xl:text-[10px] text-stone-500 dark:text-stone-400 flex items-center justify-between gap-1 mb-1 xl:mb-0.5">
+            <span className="truncate whitespace-nowrap">현재 연속 러닝</span>
+            <Flame className="w-3.5 h-3.5 xl:w-3 xl:h-3 text-rose-700 dark:text-rose-400 shrink-0" />
           </div>
           <div className="flex items-baseline gap-1">
-            <span className="text-xl sm:text-2xl font-black text-rose-900 dark:text-rose-300 font-athletic">
+            <span className="text-xl sm:text-2xl xl:text-base font-black text-rose-900 dark:text-rose-300 font-athletic tabular-nums leading-tight">
               {stats.currentStreak}
             </span>
-            <span className="text-xs font-bold text-rose-800 dark:text-rose-300">일 연속</span>
+            <span className="text-xs xl:text-[10px] font-bold text-rose-800 dark:text-rose-300">일 연속</span>
           </div>
-          <div className="text-[10px] text-stone-500 dark:text-stone-400 mt-0.5 whitespace-nowrap">
+          <div className="text-[10px] xl:text-[9px] text-stone-500 dark:text-stone-400 mt-0.5 truncate whitespace-nowrap">
             최장 연속 기록: {stats.longestStreak}일
           </div>
         </div>
 
-        <div className="p-3 rounded-xl bg-stone-50/90 dark:bg-stone-850/90 border border-stone-200 dark:border-stone-800 shadow-2xs">
-          <div className="text-[11px] text-stone-500 dark:text-stone-400 flex items-center justify-between mb-1">
-            <span className="whitespace-nowrap">단일 최장 훈련</span>
-            <Award className="w-3.5 h-3.5 text-amber-700 dark:text-amber-400 flex-shrink-0" />
+        <div className="p-3 xl:p-2.5 rounded-xl bg-stone-50/90 dark:bg-stone-850/90 border border-stone-200 dark:border-stone-800 shadow-2xs min-w-0">
+          <div className="text-[11px] xl:text-[10px] text-stone-500 dark:text-stone-400 flex items-center justify-between gap-1 mb-1 xl:mb-0.5">
+            <span className="truncate whitespace-nowrap">단일 최장 훈련</span>
+            <Award className="w-3.5 h-3.5 xl:w-3 xl:h-3 text-amber-700 dark:text-amber-400 shrink-0" />
           </div>
           <div className="flex items-baseline gap-1">
-            <span className="text-xl sm:text-2xl font-black text-stone-900 dark:text-white font-athletic">
+            <span className="text-xl sm:text-2xl xl:text-base font-black text-stone-900 dark:text-white font-athletic tabular-nums leading-tight">
               {stats.maxDistanceDay.dist > 0 ? stats.maxDistanceDay.dist.toFixed(1) : '0.0'}
             </span>
-            <span className="text-xs font-bold text-amber-800 dark:text-amber-400">km</span>
+            <span className="text-xs xl:text-[10px] font-bold text-amber-800 dark:text-amber-400">km</span>
           </div>
-          <div className="text-[10px] text-stone-500 dark:text-stone-400 mt-0.5 truncate whitespace-nowrap">
+          <div className="text-[10px] xl:text-[9px] text-stone-500 dark:text-stone-400 mt-0.5 truncate whitespace-nowrap">
             {stats.maxDistanceDay.date || '기록 없음'}
           </div>
         </div>
       </div>
 
-      {/* Heatmap Contribution Matrix Scrollable Container */}
-      <div className="relative z-10 bg-emerald-50/40 dark:bg-stone-950/40 p-4 sm:p-5 rounded-xl border border-emerald-600/15 dark:border-stone-800">
+      {/* Heatmap Contribution Matrix Container */}
+      <div className="relative z-10 bg-emerald-50/40 dark:bg-stone-950/40 p-4 sm:p-5 xl:p-2 rounded-xl border border-emerald-600/15 dark:border-stone-800 overflow-hidden">
         <div
           ref={scrollContainerRef}
-          className="w-full overflow-x-auto pb-2 select-none scrollbar-thin scrollbar-thumb-emerald-500/30 scrollbar-track-transparent"
+          className="w-full overflow-x-auto xl:overflow-hidden pb-2 xl:pb-0 select-none scrollbar-thin scrollbar-thumb-emerald-500/30 scrollbar-track-transparent"
         >
-          <div className="min-w-[760px] inline-block">
+          <div className="min-w-[760px] xl:min-w-0 xl:w-full inline-block xl:block">
             {/* Top Month Labels Header */}
-            <div className="relative text-[10px] font-semibold text-stone-500 dark:text-stone-400 mb-2 ml-7 h-4">
-              {monthLabels.map((m, idx) => (
-                <span
-                  key={idx}
-                  className="absolute whitespace-nowrap text-stone-600 dark:text-stone-400 font-mono tracking-tight"
-                  style={{ left: `${m.colIndex * 16}px` }}
-                >
-                  {m.monthName}
-                </span>
-              ))}
+            <div className="relative text-[10px] xl:text-[9px] font-semibold text-stone-500 dark:text-stone-400 mb-2 xl:mb-1 ml-7 xl:ml-3 h-4 xl:h-3.5 overflow-hidden">
+              {monthLabels.map((m, idx) => {
+                const hideOnXl = m.isNextYear || m.month % 2 === 0;
+                const isDecember = !m.isNextYear && m.month === 11;
+                return (
+                  <span
+                    key={idx}
+                    className={`absolute top-0 leading-none whitespace-nowrap text-stone-600 dark:text-stone-400 font-mono xl:font-sans tracking-tight ${
+                      hideOnXl ? 'xl:hidden' : ''
+                    } ${isDecember ? 'xl:left-auto! xl:right-0' : ''}`}
+                    style={{ left: `${(m.colIndex / Math.max(weeks.length, 1)) * 100}%` }}
+                  >
+                    {m.monthName}
+                  </span>
+                );
+              })}
             </div>
 
             {/* Heatmap Grid Row by Day of Week (Mon -> Sun) */}
-            <div className="flex">
+            <div className="flex w-full items-stretch">
               {/* Day of Week Labels (Left Column) */}
-              <div className="flex flex-col justify-between pr-2 text-[10px] font-medium text-stone-500 dark:text-stone-400 w-7 select-none">
+              <div className="flex flex-col justify-between pr-2 xl:pr-0.5 text-[10px] xl:text-[8px] font-medium text-stone-500 dark:text-stone-400 w-7 xl:w-3 shrink-0 select-none">
                 {DAY_LABELS.map((dayLabel, idx) => (
-                  <div key={idx} className="h-3 flex items-center justify-end leading-none">
+                  <div key={idx} className="h-3 xl:h-[5px] flex items-center justify-end leading-none">
                     {dayLabel}
                   </div>
                 ))}
               </div>
 
               {/* Weeks Columns */}
-              <div className="flex gap-1">
+              <div
+                className="flex gap-1 xl:grid xl:flex-1 xl:min-w-0 xl:gap-[1px] xl:grid-cols-[repeat(var(--weeks-count),minmax(0,1fr))]"
+                style={{ '--weeks-count': weeks.length } as React.CSSProperties}
+              >
                 {weeks.map((week, wIdx) => (
-                  <div key={wIdx} className="flex flex-col gap-1">
+                  <div key={wIdx} className="flex flex-col gap-1 xl:gap-[1px] xl:min-w-0">
                     {week.map((cell) => (
                       <div
                         key={cell.dateStr}
                         onMouseEnter={() => setHoveredCell(cell)}
                         onClick={() => setHoveredCell(cell)}
-                        className={`w-3 h-3 ${getCellClasses(cell)}`}
+                        className={`w-3 h-3 xl:w-full xl:max-w-[5px] xl:h-[5px] ${getCellClasses(cell)}`}
                         title={`${cell.dateStr}: ${
                           cell.totalDistanceKm > 0
                             ? `${cell.totalDistanceKm}km (${cell.sessionCount}회)`
@@ -489,13 +517,15 @@ export const AnnualRunningHeatmap: React.FC<AnnualRunningHeatmapProps> = ({ sess
         </div>
 
         {/* Heatmap Footer: Legend & Interactive Hover Details Card */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mt-4 pt-3 border-t border-emerald-600/15 dark:border-stone-800 text-xs text-stone-600 dark:text-stone-300">
+        <div className="flex flex-col sm:flex-row xl:flex-col sm:items-center xl:items-stretch justify-between gap-3 xl:gap-1.5 mt-4 xl:mt-2.5 pt-3 xl:pt-2 border-t border-emerald-600/15 dark:border-stone-800 text-xs text-stone-600 dark:text-stone-300">
           {/* Hover Cell Inspector */}
-          <div className="min-h-[24px] flex items-center gap-2">
+          <div className="min-h-[24px] xl:min-h-[16px] flex items-center gap-2 min-w-0">
             {hoveredCell ? (
-              <div className="flex items-center gap-2 font-mono text-xs text-stone-900 dark:text-white">
-                <span className="font-sans text-stone-600 dark:text-stone-300 font-semibold">{hoveredCell.dateStr}</span>
-                <span className="font-bold">
+              <div className="flex items-center flex-wrap gap-x-2 xl:gap-x-1.5 gap-y-0.5 font-mono text-xs xl:text-[10px] text-stone-900 dark:text-white min-w-0">
+                <span className="font-sans text-stone-600 dark:text-stone-300 font-semibold whitespace-nowrap">
+                  {hoveredCell.dateStr}
+                </span>
+                <span className="font-bold whitespace-nowrap">
                   {hoveredCell.totalDistanceKm > 0 ? (
                     <span className="text-emerald-800 dark:text-emerald-400">
                       {hoveredCell.totalDistanceKm} km ({hoveredCell.sessionCount}회 러닝)
@@ -507,40 +537,45 @@ export const AnnualRunningHeatmap: React.FC<AnnualRunningHeatmapProps> = ({ sess
                   )}
                 </span>
                 {hoveredCell.sessions.length > 0 && hoveredCell.sessions[0].avgPace && (
-                  <span className="text-[11px] text-rose-900 dark:text-rose-300 font-sans font-bold">
+                  <span className="text-[11px] xl:text-[10px] text-rose-900 dark:text-rose-300 font-sans font-bold whitespace-nowrap">
                     평균 페이스: {hoveredCell.sessions[0].avgPace}
                   </span>
                 )}
               </div>
             ) : (
-              <span className="text-[11px] text-stone-500 dark:text-stone-400 flex items-center gap-1.5">
-                <Info className="w-3.5 h-3.5 text-stone-400 dark:text-stone-500" />
-                <span>잔디밭 타일에 마우스를 올리면 해당 일자의 훈련 상세 거리를 확인할 수 있습니다.</span>
+              <span className="text-[11px] xl:text-[10px] text-stone-500 dark:text-stone-400 flex items-center gap-1.5 min-w-0">
+                <Info className="w-3.5 h-3.5 xl:w-3 xl:h-3 text-stone-400 dark:text-stone-500 shrink-0" />
+                <span className="xl:hidden">
+                  잔디밭 타일에 마우스를 올리면 해당 일자의 훈련 상세 거리를 확인할 수 있습니다.
+                </span>
+                <span className="hidden xl:inline truncate">
+                  타일에 마우스를 올리면 일자별 상세 기록이 표시됩니다.
+                </span>
               </span>
             )}
           </div>
 
           {/* Color Legend (적음 -> 많음) */}
-          <div className="flex items-center gap-1.5 self-end sm:self-auto text-[11px]">
+          <div className="flex items-center gap-1.5 xl:gap-1 self-end sm:self-auto xl:self-end text-[11px] xl:text-[9px] whitespace-nowrap shrink-0">
             <span className="text-stone-500 dark:text-stone-400">적음</span>
             <div
-              className="w-3 h-3 rounded-[3px] bg-stone-100 dark:bg-stone-800 border border-stone-200 dark:border-stone-700"
+              className="w-3 h-3 xl:w-2 xl:h-2 rounded-[3px] xl:rounded-[1.5px] bg-stone-100 xl:bg-stone-200/80 dark:bg-stone-800 border border-stone-200 dark:border-stone-700"
               title="0 km (휴식)"
             />
             <div
-              className="w-3 h-3 rounded-[3px] bg-emerald-100 dark:bg-emerald-900/60 border border-emerald-200 dark:border-emerald-800"
+              className="w-3 h-3 xl:w-2 xl:h-2 rounded-[3px] xl:rounded-[1.5px] bg-emerald-100 xl:bg-emerald-200 dark:bg-emerald-900/60 border border-emerald-200 dark:border-emerald-800"
               title="0.1 ~ 5 km (가벼운 조깅)"
             />
             <div
-              className="w-3 h-3 rounded-[3px] bg-emerald-300 dark:bg-emerald-700 border border-emerald-400 dark:border-emerald-600"
+              className="w-3 h-3 xl:w-2 xl:h-2 rounded-[3px] xl:rounded-[1.5px] bg-emerald-300 dark:bg-emerald-700 border border-emerald-400 dark:border-emerald-600"
               title="5.1 ~ 10 km (기본 조깅)"
             />
             <div
-              className="w-3 h-3 rounded-[3px] bg-emerald-500 dark:bg-emerald-600 border border-emerald-600 dark:border-emerald-500"
+              className="w-3 h-3 xl:w-2 xl:h-2 rounded-[3px] xl:rounded-[1.5px] bg-emerald-500 dark:bg-emerald-600 border border-emerald-600 dark:border-emerald-500"
               title="10.1 ~ 20 km (지속주/포인트)"
             />
             <div
-              className="w-3 h-3 rounded-[3px] bg-emerald-600 dark:bg-emerald-500 border border-emerald-700 dark:border-emerald-400 shadow-2xs"
+              className="w-3 h-3 xl:w-2 xl:h-2 rounded-[3px] xl:rounded-[1.5px] bg-emerald-600 dark:bg-emerald-500 border border-emerald-700 dark:border-emerald-400 shadow-2xs"
               title="20 km 초과 (LSD 장거리)"
             />
             <span className="text-stone-700 dark:text-stone-300 font-semibold">많음 (20km+)</span>

@@ -14,7 +14,7 @@ import {
   getWeekMondayDate,
   DayOfWeek,
 } from '../lib/trainingPlanGenerator';
-import { estimateBestVDOT, getRunnerTier, parseTimeToSeconds } from '../lib/vdot';
+import { estimateBestVDOT, parseTimeToSeconds } from '../lib/vdot';
 
 interface DashboardKpiGridProps {
   sessions: TrainingSession[];
@@ -141,7 +141,6 @@ export const DashboardKpiGrid: React.FC<DashboardKpiGridProps> = ({
   // 2. VDOT & 주요 PB 요약
   const pbMetrics = useMemo(() => {
     const best = estimateBestVDOT(records || {});
-    const tier = getRunnerTier(best.vdot);
 
     const entries: { key: string; label: string; raw: string; display: string; seconds: number }[] = [
       { key: '5K', label: '5K', raw: records?.pb5k || '', display: formatCompactRecord(records?.pb5k), seconds: parseTimeToSeconds(records?.pb5k || '') },
@@ -163,7 +162,6 @@ export const DashboardKpiGrid: React.FC<DashboardKpiGridProps> = ({
     return {
       vdot: best.vdot,
       bestDistance: best.bestDistance,
-      tierLabel: tier.label,
       primaryEntry,
       secondaryEntries,
     };
@@ -248,68 +246,68 @@ export const DashboardKpiGrid: React.FC<DashboardKpiGridProps> = ({
   return (
     <div
       aria-label="핵심 러닝 지표 요약"
-      className="hidden lg:grid grid-cols-2 gap-4 flex-1"
+      className="hidden lg:grid grid-cols-2 lg:grid-cols-4 gap-3 mb-5"
     >
       {/* 1. 최근 7일 거리 */}
-      <article className="glass-panel rounded-2xl p-4 xl:p-5 border border-emerald-600/20 dark:border-stone-800 bg-white/95 dark:bg-stone-900/95 flex flex-col justify-between transition-colors">
-        <div className="flex items-baseline justify-between gap-2">
-          <h3 className="text-xs font-bold text-stone-600 dark:text-stone-300 tracking-tight">
+      <article className="glass-panel rounded-2xl p-3.5 lg:p-3 border border-emerald-600/20 dark:border-stone-800 bg-white/95 dark:bg-stone-900/95 flex flex-col justify-between min-w-0 transition-colors">
+        <div className="flex items-baseline justify-between gap-1.5">
+          <h3 className="text-[11px] font-bold text-stone-600 dark:text-stone-300 tracking-tight whitespace-nowrap">
             최근 7일 거리
           </h3>
-          <span className="text-[11px] font-mono tabular-nums text-stone-500 dark:text-stone-400 whitespace-nowrap">
+          <span className="text-[10px] font-mono tabular-nums text-stone-500 dark:text-stone-400 whitespace-nowrap">
             {rolling7Metrics.rangeLabel}
           </span>
         </div>
 
-        <div className="my-2.5 flex items-baseline gap-1.5">
-          <span className="text-3xl xl:text-[34px] font-black font-athletic tabular-nums leading-none text-stone-900 dark:text-white">
+        <div className="my-2 flex items-baseline gap-1">
+          <span className="text-2xl lg:text-[26px] font-black font-athletic tabular-nums leading-none text-stone-900 dark:text-white">
             {rolling7Metrics.totalKm.toFixed(1)}
           </span>
-          <span className="text-sm font-bold text-emerald-700 dark:text-emerald-400">
+          <span className="text-xs font-bold text-emerald-700 dark:text-emerald-400">
             km
           </span>
         </div>
 
-        <div className="pt-2.5 border-t border-stone-200/80 dark:border-stone-800 flex items-center justify-between text-xs text-stone-600 dark:text-stone-400">
-          <span className="font-medium text-stone-800 dark:text-stone-200 tabular-nums">
+        <div className="pt-2 border-t border-stone-200/80 dark:border-stone-800 flex items-center justify-between gap-1.5 text-[11px] text-stone-600 dark:text-stone-400">
+          <span className="font-medium text-stone-800 dark:text-stone-200 tabular-nums whitespace-nowrap">
             {rolling7Metrics.sessionCount}회 세션
           </span>
-          <span className="tabular-nums">
+          <span className="tabular-nums truncate">
             {rolling7Metrics.sessionCount > 0
-              ? `회당 평균 ${rolling7Metrics.avgPerRunKm.toFixed(1)} km`
-              : '최근 7일 기록 없음'}
+              ? `평균 ${rolling7Metrics.avgPerRunKm.toFixed(1)} km`
+              : '기록 없음'}
           </span>
         </div>
       </article>
 
       {/* 2. 주간 달성률 */}
-      <article className="glass-panel rounded-2xl p-4 xl:p-5 border border-emerald-600/20 dark:border-stone-800 bg-white/95 dark:bg-stone-900/95 flex flex-col justify-between transition-colors">
-        <div className="flex items-baseline justify-between gap-2">
-          <h3 className="text-xs font-bold text-stone-600 dark:text-stone-300 tracking-tight">
+      <article className="glass-panel rounded-2xl p-3.5 lg:p-3 border border-emerald-600/20 dark:border-stone-800 bg-white/95 dark:bg-stone-900/95 flex flex-col justify-between min-w-0 transition-colors">
+        <div className="flex items-baseline justify-between gap-1.5">
+          <h3 className="text-[11px] font-bold text-stone-600 dark:text-stone-300 tracking-tight whitespace-nowrap">
             주간 달성률
           </h3>
-          <span className="text-[11px] font-mono tabular-nums text-stone-500 dark:text-stone-400 whitespace-nowrap">
+          <span className="text-[10px] font-mono tabular-nums text-stone-500 dark:text-stone-400 whitespace-nowrap">
             {weeklyProgress.weekRangeLabel}
           </span>
         </div>
 
-        <div className="my-2">
-          <div className="flex items-baseline justify-between gap-2">
-            <div className="flex items-baseline gap-1">
-              <span className="text-3xl xl:text-[34px] font-black font-athletic tabular-nums leading-none text-emerald-800 dark:text-emerald-300">
+        <div className="my-1.5">
+          <div className="flex items-baseline justify-between gap-1.5">
+            <div className="flex items-baseline gap-0.5">
+              <span className="text-2xl lg:text-[26px] font-black font-athletic tabular-nums leading-none text-emerald-800 dark:text-emerald-300">
                 {weeklyProgress.pct}
               </span>
-              <span className="text-sm font-bold text-emerald-700 dark:text-emerald-400">
+              <span className="text-xs font-bold text-emerald-700 dark:text-emerald-400">
                 %
               </span>
             </div>
-            <span className="text-xs font-mono font-semibold tabular-nums text-stone-700 dark:text-stone-200 whitespace-nowrap">
-              {weeklyProgress.loggedKm.toFixed(1)} / {weeklyProgress.targetKm.toFixed(1)} km
+            <span className="text-[11px] font-mono font-semibold tabular-nums text-stone-700 dark:text-stone-200 whitespace-nowrap">
+              {weeklyProgress.loggedKm.toFixed(1)}/{weeklyProgress.targetKm.toFixed(1)}km
             </span>
           </div>
 
           <div
-            className="mt-2.5 w-full h-2 rounded-full bg-stone-200/90 dark:bg-stone-800 overflow-hidden"
+            className="mt-2 w-full h-1.5 rounded-full bg-stone-200/90 dark:bg-stone-800 overflow-hidden"
             role="progressbar"
             aria-valuenow={weeklyProgress.barPct}
             aria-valuemin={0}
@@ -327,40 +325,40 @@ export const DashboardKpiGrid: React.FC<DashboardKpiGridProps> = ({
           </div>
         </div>
 
-        <div className="pt-2 border-t border-stone-200/80 dark:border-stone-800 flex items-center justify-between text-xs text-stone-600 dark:text-stone-400">
-          <span className="tabular-nums">이번 주 {weeklyProgress.thisWeekSessions}회 완료</span>
-          <span className="tabular-nums font-medium text-stone-800 dark:text-stone-200">
+        <div className="pt-2 border-t border-stone-200/80 dark:border-stone-800 flex items-center justify-between gap-1.5 text-[11px] text-stone-600 dark:text-stone-400">
+          <span className="tabular-nums whitespace-nowrap">{weeklyProgress.thisWeekSessions}회 완료</span>
+          <span className="tabular-nums font-medium text-stone-800 dark:text-stone-200 truncate">
             {weeklyProgress.remainingKm > 0
-              ? `잔여 ${weeklyProgress.remainingKm.toFixed(1)} km`
-              : '주간 목표 달성'}
+              ? `잔여 ${weeklyProgress.remainingKm.toFixed(1)}km`
+              : '목표 달성'}
           </span>
         </div>
       </article>
 
       {/* 3. ACWR / 컨디션 */}
-      <article className="glass-panel rounded-2xl p-4 xl:p-5 border border-emerald-600/20 dark:border-stone-800 bg-white/95 dark:bg-stone-900/95 flex flex-col justify-between transition-colors">
-        <div className="flex items-baseline justify-between gap-2">
-          <h3 className="text-xs font-bold text-stone-600 dark:text-stone-300 tracking-tight">
+      <article className="glass-panel rounded-2xl p-3.5 lg:p-3 border border-emerald-600/20 dark:border-stone-800 bg-white/95 dark:bg-stone-900/95 flex flex-col justify-between min-w-0 transition-colors">
+        <div className="flex items-baseline justify-between gap-1.5">
+          <h3 className="text-[11px] font-bold text-stone-600 dark:text-stone-300 tracking-tight whitespace-nowrap">
             ACWR · 컨디션
           </h3>
-          <span className="text-[11px] font-mono tabular-nums text-stone-500 dark:text-stone-400 whitespace-nowrap">
-            어제 {acwrMetrics.rolling.baseDateLabel} 기준
+          <span className="text-[10px] font-mono tabular-nums text-stone-500 dark:text-stone-400 whitespace-nowrap">
+            {acwrMetrics.rolling.baseDateLabel} 기준
           </span>
         </div>
 
-        <div className="my-2">
-          <div className="flex items-baseline justify-between gap-2">
-            <span className="text-3xl xl:text-[34px] font-black font-athletic tabular-nums leading-none text-stone-900 dark:text-white">
+        <div className="my-1.5">
+          <div className="flex items-baseline justify-between gap-1.5">
+            <span className="text-2xl lg:text-[26px] font-black font-athletic tabular-nums leading-none text-stone-900 dark:text-white">
               {acwrMetrics.rolling.chronicLoadKm > 0
                 ? acwrMetrics.rolling.acwr.toFixed(2)
                 : 'N/A'}
             </span>
-            <span className={`text-sm font-extrabold tracking-tight ${acwrMetrics.status.textClass}`}>
+            <span className={`text-xs font-extrabold tracking-tight whitespace-nowrap ${acwrMetrics.status.textClass}`}>
               {acwrMetrics.status.label}
             </span>
           </div>
 
-          <div className="mt-2.5 w-full h-1.5 rounded-full bg-stone-200/90 dark:bg-stone-800 overflow-hidden">
+          <div className="mt-2 w-full h-1.5 rounded-full bg-stone-200/90 dark:bg-stone-800 overflow-hidden">
             <div
               className={`h-full rounded-full transition-all duration-500 ${acwrMetrics.status.barClass}`}
               style={{ width: `${acwrMetrics.gaugePct}%` }}
@@ -368,48 +366,43 @@ export const DashboardKpiGrid: React.FC<DashboardKpiGridProps> = ({
           </div>
         </div>
 
-        <div className="pt-2 border-t border-stone-200/80 dark:border-stone-800 flex items-center justify-between gap-2 text-xs text-stone-600 dark:text-stone-400">
+        <div className="pt-2 border-t border-stone-200/80 dark:border-stone-800 flex items-center justify-between gap-1.5 text-[11px] text-stone-600 dark:text-stone-400">
           <span className="truncate">{acwrMetrics.status.rangeNote}</span>
-          <span className="font-mono tabular-nums whitespace-nowrap text-stone-700 dark:text-stone-300">
-            7일 {acwrMetrics.rolling.acuteLoadKm} · 28일평균 {acwrMetrics.rolling.chronicLoadKm}
+          <span className="font-mono text-[10px] tabular-nums whitespace-nowrap text-stone-700 dark:text-stone-300">
+            {acwrMetrics.rolling.acuteLoadKm}/{acwrMetrics.rolling.chronicLoadKm}
           </span>
         </div>
       </article>
 
       {/* 4. 주요 PB & VDOT */}
-      <article className="glass-panel rounded-2xl p-4 xl:p-5 border border-rose-600/20 dark:border-stone-800 bg-white/95 dark:bg-stone-900/95 flex flex-col justify-between transition-colors">
-        <div className="flex items-baseline justify-between gap-2">
-          <h3 className="text-xs font-bold text-stone-600 dark:text-stone-300 tracking-tight">
+      <article className="glass-panel rounded-2xl p-3.5 lg:p-3 border border-rose-600/20 dark:border-stone-800 bg-white/95 dark:bg-stone-900/95 flex flex-col justify-between min-w-0 transition-colors">
+        <div className="flex items-baseline justify-between gap-1.5">
+          <h3 className="text-[11px] font-bold text-stone-600 dark:text-stone-300 tracking-tight whitespace-nowrap">
             주요 PB · VDOT
           </h3>
-          <span className="text-[11px] font-mono tabular-nums font-bold text-rose-800 dark:text-rose-300 whitespace-nowrap">
+          <span className="text-[10px] font-mono tabular-nums font-bold text-rose-800 dark:text-rose-300 whitespace-nowrap">
             VDOT {pbMetrics.vdot > 0 ? pbMetrics.vdot.toFixed(1) : '--'}
           </span>
         </div>
 
-        <div className="my-2.5 flex items-baseline justify-between gap-2">
+        <div className="my-1.5">
           {pbMetrics.primaryEntry ? (
-            <>
-              <div className="flex items-baseline gap-2 min-w-0">
-                <span className="text-3xl xl:text-[34px] font-black font-athletic tabular-nums leading-none text-stone-900 dark:text-white">
-                  {pbMetrics.primaryEntry.display}
-                </span>
-                <span className="text-xs font-bold text-rose-800 dark:text-rose-300 whitespace-nowrap">
-                  {pbMetrics.primaryEntry.label} 최고
-                </span>
-              </div>
-              <span className="text-[11px] font-semibold text-stone-500 dark:text-stone-400 truncate">
-                {pbMetrics.tierLabel}
+            <div className="flex flex-col">
+              <span className="text-2xl lg:text-[26px] font-black font-athletic tabular-nums leading-none text-stone-900 dark:text-white whitespace-nowrap">
+                {pbMetrics.primaryEntry.display}
               </span>
-            </>
+              <span className="mt-1.5 text-[10px] font-bold text-rose-800 dark:text-rose-300 leading-none whitespace-nowrap">
+                {pbMetrics.primaryEntry.label} 최고
+              </span>
+            </div>
           ) : (
-            <span className="text-lg font-bold text-stone-400 dark:text-stone-500">
+            <span className="text-sm font-bold text-stone-400 dark:text-stone-500">
               등록된 PB 없음
             </span>
           )}
         </div>
 
-        <div className="pt-2.5 border-t border-stone-200/80 dark:border-stone-800 flex items-center gap-x-2.5 gap-y-1 flex-wrap text-xs text-stone-600 dark:text-stone-400 font-mono tabular-nums">
+        <div className="pt-2 border-t border-stone-200/80 dark:border-stone-800 flex items-center gap-x-1.5 gap-y-0.5 flex-wrap text-[10px] text-stone-600 dark:text-stone-400 font-mono tabular-nums">
           {pbMetrics.secondaryEntries.length > 0 ? (
             pbMetrics.secondaryEntries.slice(0, 3).map((item, idx) => (
               <React.Fragment key={item.key}>
@@ -419,7 +412,7 @@ export const DashboardKpiGrid: React.FC<DashboardKpiGridProps> = ({
                   </span>
                 )}
                 <span className="whitespace-nowrap">
-                  <span className="text-stone-500 dark:text-stone-400 font-sans mr-1">
+                  <span className="text-stone-500 dark:text-stone-400 font-sans mr-0.5">
                     {item.label}
                   </span>
                   <strong className="text-stone-800 dark:text-stone-200 font-semibold">
@@ -429,8 +422,8 @@ export const DashboardKpiGrid: React.FC<DashboardKpiGridProps> = ({
               </React.Fragment>
             ))
           ) : (
-            <span className="font-sans text-stone-500 dark:text-stone-400">
-              아래 PB 탭에서 종목별 기록을 관리할 수 있습니다
+            <span className="font-sans text-stone-500 dark:text-stone-400 whitespace-nowrap">
+              PB 탭에서 기록 관리
             </span>
           )}
         </div>

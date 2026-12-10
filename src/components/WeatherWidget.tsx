@@ -530,17 +530,17 @@ export const WeatherWidget: React.FC = () => {
       <button
         type="button"
         onClick={() => setIsPopoverOpen((prev) => !prev)}
-        className="h-11 flex-shrink-0 inline-flex items-center gap-2 px-3 rounded-xl bg-stone-50/90 dark:bg-stone-850 hover:bg-stone-100 dark:hover:bg-stone-800 border border-stone-200 dark:border-stone-700 hover:border-emerald-500/40 text-left transition-all cursor-pointer shadow-xs group"
+        className="h-10 flex-shrink-0 inline-flex items-center gap-1.5 px-2.5 rounded-xl bg-stone-50/90 dark:bg-stone-850 hover:bg-stone-100 dark:hover:bg-stone-800 border border-stone-200 dark:border-stone-700 hover:border-emerald-500/40 text-left transition-all cursor-pointer shadow-xs group"
         title="오늘의 날씨 및 러닝 추천 복장 보기"
         aria-label="오늘의 날씨 정보"
       >
         <div
-          className={`p-1.5 rounded-lg flex items-center justify-center flex-shrink-0 ${config.badgeBg} ${config.iconColor} transition-transform group-hover:scale-110`}
+          className={`p-1 rounded-lg flex items-center justify-center flex-shrink-0 ${config.badgeBg} ${config.iconColor} transition-transform group-hover:scale-110`}
         >
           {isLoading && !currentWeather ? (
-            <RefreshCw className="w-4 h-4 animate-spin text-stone-400" />
+            <RefreshCw className="w-3.5 h-3.5 animate-spin text-stone-400" />
           ) : (
-            <IconComponent className="w-4 h-4" />
+            <IconComponent className="w-3.5 h-3.5" />
           )}
         </div>
 
@@ -770,16 +770,81 @@ const WeatherPopupCard: React.FC<WeatherPopupCardProps> = ({
   );
 };
 
+interface ThreeDayWeatherForecastProps {
+  variant?: 'full' | 'strip';
+}
+
 /**
  * 3-Day Weather Forecast Summary Component
  * Rendered below the current weather condition in the header to help runners plan their training
  */
-export const ThreeDayWeatherForecast: React.FC = () => {
+export const ThreeDayWeatherForecast: React.FC<ThreeDayWeatherForecastProps> = ({
+  variant = 'full',
+}) => {
   const { dailyForecast, locationName, isLoading } = useWeather();
   const [isExpanded, setIsExpanded] = useState<boolean>(true);
 
   if (dailyForecast.length === 0 && !isLoading) {
     return null;
+  }
+
+  if (variant === 'strip') {
+    return (
+      <div className="mt-2 pt-2 border-t border-stone-200/90 dark:border-stone-800">
+        <div className="grid grid-cols-3 gap-1.5">
+          {dailyForecast.map((item, idx) => {
+            const ItemIcon = item.icon;
+            return (
+              <div
+                key={idx}
+                className={`py-1.5 px-2 rounded-lg border flex items-center justify-between gap-1 min-w-0 text-[10px] sm:text-[11px] transition-colors ${
+                  idx === 0
+                    ? 'bg-emerald-50/85 dark:bg-emerald-950/35 border-emerald-200/90 dark:border-emerald-800/70'
+                    : 'bg-stone-50/85 dark:bg-stone-850/90 border-stone-200/80 dark:border-stone-800'
+                }`}
+              >
+                <div className="flex items-center gap-1 min-w-0">
+                  <span
+                    className={`text-[10px] font-black px-1.5 py-0.5 rounded shrink-0 leading-none ${
+                      idx === 0
+                        ? 'bg-emerald-600 text-white'
+                        : 'bg-stone-200/90 dark:bg-stone-700 text-stone-700 dark:text-stone-200'
+                    }`}
+                  >
+                    {item.dayName}
+                  </span>
+                  <ItemIcon className={`w-3.5 h-3.5 shrink-0 ${item.iconColor}`} />
+                </div>
+
+                <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+                  <span className="font-athletic tabular-nums font-bold whitespace-nowrap leading-none">
+                    <span className="text-emerald-800 dark:text-emerald-300">
+                      {Math.round(item.minTemp)}
+                    </span>
+                    <span className="text-stone-400 dark:text-stone-500">~</span>
+                    <span className="text-rose-900 dark:text-rose-300">
+                      {Math.round(item.maxTemp)}°C
+                    </span>
+                  </span>
+                  <span
+                    className={`font-mono tabular-nums text-[10px] whitespace-nowrap leading-none inline-flex items-center gap-0.5 ${
+                      item.rainProb >= 50
+                        ? 'text-blue-700 dark:text-blue-300 font-bold'
+                        : item.rainProb > 0
+                        ? 'text-blue-600 dark:text-blue-400 font-medium'
+                        : 'text-stone-400 dark:text-stone-500'
+                    }`}
+                  >
+                    <Umbrella className="w-2.5 h-2.5 hidden sm:inline shrink-0" />
+                    <span>{item.rainProb}%</span>
+                  </span>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    );
   }
 
   return (
