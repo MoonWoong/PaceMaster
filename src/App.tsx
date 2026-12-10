@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, Suspense } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, Suspense } from 'react';
 import { Header } from './components/Header';
 import { TabsNav, TabKey } from './components/TabsNav';
 import { TabMyInfo } from './components/TabMyInfo';
@@ -466,6 +466,14 @@ export default function App() {
 
   const bestVdotCalc = estimateBestVDOT(runningRecords);
   const currentVDOT = bestVdotCalc.vdot;
+  const totalDistanceKm = useMemo(
+    () =>
+      trainingSessions.reduce(
+        (sum, s) => sum + (Number(s.totalDistanceKm) || 0),
+        0
+      ),
+    [trainingSessions]
+  );
 
   return (
     <ThemeProvider>
@@ -507,9 +515,10 @@ export default function App() {
                 </figcaption>
               </figure>
 
-              {/* Runner Official Career Profile Card (PB · VDOT · HR Zones) */}
+              {/* Runner Official Career Profile Card (Total Distance · LTHR · PB) */}
               <RunnerProfileCard
                 records={runningRecords}
+                totalDistanceKm={totalDistanceKm}
                 onSaveRecords={handleSaveRecords}
               />
             </aside>

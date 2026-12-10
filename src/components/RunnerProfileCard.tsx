@@ -1,11 +1,11 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Pencil, Zap, Check, X, Save } from 'lucide-react';
 import { RunningRecords } from '../types';
-import { estimateBestVDOT } from '../lib/vdot';
 import { verifyRunnerSecurityKey } from '../lib/security';
 
 interface RunnerProfileCardProps {
   records: RunningRecords;
+  totalDistanceKm: number;
   onSaveRecords: (records: RunningRecords) => Promise<void>;
 }
 
@@ -18,6 +18,7 @@ function formatPbDisplay(timeStr?: string): string {
 
 export const RunnerProfileCard: React.FC<RunnerProfileCardProps> = ({
   records,
+  totalDistanceKm,
   onSaveRecords,
 }) => {
   const [isEditing, setIsEditing] = useState(false);
@@ -105,8 +106,12 @@ export const RunnerProfileCard: React.FC<RunnerProfileCardProps> = ({
     }
   };
 
-  const bestVdot = useMemo(() => estimateBestVDOT(records || {}), [records]);
-  const vdot = bestVdot.vdot;
+  const formattedTotalDistance = (
+    Number.isFinite(totalDistanceKm) ? totalDistanceKm : 0
+  ).toLocaleString('ko-KR', {
+    minimumFractionDigits: 1,
+    maximumFractionDigits: 1,
+  });
 
   const pbItems = [
     { key: '5K', label: '5K', value: formatPbDisplay(records?.pb5k) },
@@ -156,14 +161,17 @@ export const RunnerProfileCard: React.FC<RunnerProfileCardProps> = ({
         {!isEditing ? (
           /* ================= READ MODE (DEFAULT) ================= */
           <div>
-            {/* VDOT · 역치심박 한 줄 */}
+            {/* 누적 거리 · 역치심박 한 줄 */}
             <div className="py-3 border-b border-stone-200/80 dark:border-stone-800 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
               <div className="inline-flex items-baseline gap-1.5 whitespace-nowrap shrink-0">
                 <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-stone-500 dark:text-stone-400">
-                  VDOT
+                  누적 거리
                 </span>
                 <span className="text-2xl font-black font-athletic tabular-nums leading-none text-stone-900 dark:text-white">
-                  {vdot > 0 ? vdot.toFixed(1) : '--'}
+                  {formattedTotalDistance}
+                </span>
+                <span className="text-[10px] font-sans font-medium text-stone-500 dark:text-stone-400">
+                  km
                 </span>
               </div>
 
