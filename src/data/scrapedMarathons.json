@@ -1,37 +1,5 @@
 [
   {
-    "id": "race-overseas-2026-northern-marathon",
-    "title": "노던 마라톤",
-    "date": "2026-12-11",
-    "dayOfWeek": "금요일",
-    "region": "해외",
-    "courses": [
-      "풀",
-      "하프",
-      "5K"
-    ],
-    "location": "방글라데시 (Bangladesh)",
-    "websiteUrl": "https://www.saidpurrunners.run",
-    "status": "접수중",
-    "isOverseas": true,
-    "host": "Md Amanul Haque Aman"
-  },
-  {
-    "id": "race-overseas-2025-dhaka-dash-30k",
-    "title": "다카 대시 30K",
-    "date": "2026-12-11",
-    "dayOfWeek": "금요일",
-    "region": "해외",
-    "courses": [
-      "5K"
-    ],
-    "location": "방글라데시 (Bangladesh)",
-    "websiteUrl": "https://triathlondreamers.com",
-    "status": "접수중",
-    "isOverseas": true,
-    "host": "Md. Al-Amin"
-  },
-  {
     "id": "race-mgo-1166",
     "title": "2026 ONE MORE RUN",
     "date": "2026-12-12",
@@ -382,7 +350,7 @@
     ],
     "location": "금산세계인삼엑스포주차장",
     "websiteUrl": "http://mara1080.com/event/6397382b-be8d-4aee-b724-68f9fad03f29",
-    "status": "마감임박",
+    "status": "접수마감",
     "isOverseas": false,
     "host": "전국마라톤협회"
   },
@@ -1566,21 +1534,21 @@
     "host": "Cristian Llorens Codinach"
   },
   {
-    "id": "race-mgo-959",
-    "title": "희망드림 제24회 동계마라톤대회",
-    "date": "2027-02-14",
-    "dayOfWeek": "일요일",
+    "id": "race-mgo-1323",
+    "title": "2027 낭만러너마라톤",
+    "date": "2027-02-20",
+    "dayOfWeek": "토요일",
     "region": "서울",
     "courses": [
       "하프",
       "10K",
       "5K"
     ],
-    "location": "여의도 한강 물빛광장",
-    "websiteUrl": "http://dkrun.co.kr",
+    "location": "신정교 하부 영롱이 억새구장",
+    "websiteUrl": "http://hope-young.kr",
     "status": "접수중",
     "isOverseas": false,
-    "host": "(사)한국마라톤연맹"
+    "host": "(사)중소자영업총연합회"
   },
   {
     "id": "race-mgo-1288",
@@ -1648,6 +1616,23 @@
     "status": "접수중",
     "isOverseas": false,
     "host": "밀양시"
+  },
+  {
+    "id": "race-mgo-1324",
+    "title": "2027 고구려마라톤",
+    "date": "2027-02-21",
+    "dayOfWeek": "일요일",
+    "region": "서울",
+    "courses": [
+      "풀",
+      "하프",
+      "10K"
+    ],
+    "location": "성북구 우이천 다목적광장",
+    "websiteUrl": "http://runable.me",
+    "status": "접수마감",
+    "isOverseas": false,
+    "host": "러너블 주식회사"
   },
   {
     "id": "race-mgo-1193",
@@ -1934,7 +1919,7 @@
     ],
     "location": "전주월드컵경기장",
     "websiteUrl": "https://jbrun31.com",
-    "status": "접수마감",
+    "status": "접수중",
     "isOverseas": false,
     "host": "전북중앙신문"
   },
@@ -2018,6 +2003,23 @@
     "host": "Junji Sawada"
   },
   {
+    "id": "race-mgo-1325",
+    "title": "전북특별자치도 3.1절 마라톤",
+    "date": "2027-02-28",
+    "dayOfWeek": "일요일",
+    "region": "전라/광주",
+    "courses": [
+      "하프",
+      "10K",
+      "5K"
+    ],
+    "location": "전주월드컵경기장",
+    "websiteUrl": "http://jbrun31.com",
+    "status": "접수중",
+    "isOverseas": false,
+    "host": "(주)전북중앙신문"
+  },
+  {
     "id": "race-mgo-1260",
     "title": "제11회 산불조심한국 서울마라톤",
     "date": "2027-02-28",
@@ -2050,6 +2052,23 @@
     "status": "접수중",
     "isOverseas": false,
     "host": "(주)머니투데이"
+  },
+  {
+    "id": "race-mgo-1326",
+    "title": "2027 안양천 새봄맞이 마라톤",
+    "date": "2027-03-06",
+    "dayOfWeek": "토요일",
+    "region": "서울",
+    "courses": [
+      "하프",
+      "10K",
+      "5K"
+    ],
+    "location": "신정교 하부 영롱이 억새구장",
+    "websiteUrl": "http://new-spring.kr/",
+    "status": "접수중",
+    "isOverseas": false,
+    "host": "(사)국민성공시대"
   },
   {
     "id": "race-mgo-1245",
@@ -2129,6 +2148,23 @@
     "status": "접수중",
     "isOverseas": true,
     "host": "Vanpheng Southichak"
+  },
+  {
+    "id": "race-mgo-1327",
+    "title": "제15회 안중근 평화 마라톤",
+    "date": "2027-03-07",
+    "dayOfWeek": "일요일",
+    "region": "서울",
+    "courses": [
+      "하프",
+      "10K",
+      "5K"
+    ],
+    "location": "여의도한강공원 물빛광장",
+    "websiteUrl": "http://ajgrun.kr/",
+    "status": "접수중",
+    "isOverseas": false,
+    "host": "안중근청년아카데미"
   },
   {
     "id": "race-overseas-2027-tainan-half-marathon",
@@ -2293,6 +2329,23 @@
     "host": "이천시체육회"
   },
   {
+    "id": "race-mgo-1302",
+    "title": "제2회 청춘레이스",
+    "date": "2027-03-14",
+    "dayOfWeek": "일요일",
+    "region": "서울",
+    "courses": [
+      "하프",
+      "10K",
+      "5K"
+    ],
+    "location": "우이천 다목적광장",
+    "websiteUrl": "http://youngrace.kr/",
+    "status": "접수중",
+    "isOverseas": false,
+    "host": "행복한가게"
+  },
+  {
     "id": "race-overseas-2026-zurich-marat-de-barcelona",
     "title": "취리히 마라토 데 바르셀로나",
     "date": "2027-03-14",
@@ -2370,6 +2423,22 @@
     "status": "접수마감",
     "isOverseas": false,
     "host": "동아일보,서울시"
+  },
+  {
+    "id": "race-mgo-1328",
+    "title": "2027 아산희망나눔 마라톤",
+    "date": "2027-03-21",
+    "dayOfWeek": "일요일",
+    "region": "충청/대전",
+    "courses": [
+      "10K",
+      "5K"
+    ],
+    "location": "아산 은행나무길",
+    "websiteUrl": "http://asanhope2027.imweb.me/",
+    "status": "접수마감",
+    "isOverseas": false,
+    "host": "주식회사 오소컴퍼니"
   },
   {
     "id": "race-overseas-2026-danang-international-marathon",
@@ -2468,6 +2537,57 @@
     "status": "접수중",
     "isOverseas": true,
     "host": "Bikram Pandey Kaaji"
+  },
+  {
+    "id": "race-mgo-1303",
+    "title": "제12회 김대중 평화 마라톤",
+    "date": "2027-03-27",
+    "dayOfWeek": "토요일",
+    "region": "서울",
+    "courses": [
+      "하프",
+      "10K",
+      "5K"
+    ],
+    "location": "뚝섬한강공원 수변무대",
+    "websiteUrl": "http://kdjrun.kr/",
+    "status": "접수중",
+    "isOverseas": false,
+    "host": "김대중재단"
+  },
+  {
+    "id": "race-mgo-1304",
+    "title": "제24회 태화강 국제 마라톤",
+    "date": "2027-03-27",
+    "dayOfWeek": "토요일",
+    "region": "경상/대구/부산",
+    "courses": [
+      "풀",
+      "하프",
+      "10K",
+      "5K"
+    ],
+    "location": "태화강 국가정원 야외공연장",
+    "websiteUrl": "http://www.ulsanmaeilmara.com",
+    "status": "접수예정",
+    "isOverseas": false,
+    "host": "(주)울산매일신문사"
+  },
+  {
+    "id": "race-mgo-1329",
+    "title": "제2회 입춘대길 춘천소양강마라톤",
+    "date": "2027-03-27",
+    "dayOfWeek": "토요일",
+    "region": "강원",
+    "courses": [
+      "10K",
+      "5K"
+    ],
+    "location": "강원춘천시 소양강댐 하류주차장",
+    "websiteUrl": "http://ccpmarathon.kr/spring",
+    "status": "접수중",
+    "isOverseas": false,
+    "host": "강원도민일보"
   },
   {
     "id": "race-overseas-2026-sihanoukville-international-half-marathon",
@@ -2569,6 +2689,22 @@
     "status": "접수중",
     "isOverseas": true,
     "host": "Constandinos Kivittis"
+  },
+  {
+    "id": "race-mgo-1330",
+    "title": "버닝런 2027",
+    "date": "2027-04-03",
+    "dayOfWeek": "토요일",
+    "region": "서울",
+    "courses": [
+      "10K",
+      "5K"
+    ],
+    "location": "한강공원 여의도 너른들판",
+    "websiteUrl": "http://www.burningrun.co.kr",
+    "status": "접수예정",
+    "isOverseas": false,
+    "host": "(주)비즈한국, 런앤런"
   },
   {
     "id": "race-overseas-2026-generali-prague-half-marathon",
@@ -2726,6 +2862,24 @@
     "status": "접수중",
     "isOverseas": true,
     "host": "Lina El Kurd"
+  },
+  {
+    "id": "race-mgo-1331",
+    "title": "2027 월드런 마라톤 페스타",
+    "date": "2027-04-10",
+    "dayOfWeek": "토요일",
+    "region": "충청/대전",
+    "courses": [
+      "풀",
+      "하프",
+      "10K",
+      "5K"
+    ],
+    "location": "금산세계인삼엑스포광장",
+    "websiteUrl": "http://mara1080.com/event/3dfc6737-6633-40a0-bffb-0d07c69d638a",
+    "status": "접수중",
+    "isOverseas": false,
+    "host": "전국마라톤협회"
   },
   {
     "id": "race-overseas-2026-nn-marathon-rotterdam",
@@ -2938,6 +3092,23 @@
     "host": "Horatiu Morar"
   },
   {
+    "id": "race-mgo-1333",
+    "title": "제2회 안양천 벚꽃 마라톤",
+    "date": "2027-04-11",
+    "dayOfWeek": "일요일",
+    "region": "서울",
+    "courses": [
+      "하프",
+      "10K",
+      "5K"
+    ],
+    "location": "안양천 영롱이 억새구장",
+    "websiteUrl": "http://flowerrun.kr/",
+    "status": "접수중",
+    "isOverseas": false,
+    "host": "(사)대한생활체육연맹"
+  },
+  {
     "id": "race-overseas-2026-crete-marathon",
     "title": "크리트 마라톤",
     "date": "2027-04-11",
@@ -2998,6 +3169,22 @@
     "status": "접수중",
     "isOverseas": true,
     "host": "Darko Habuš"
+  },
+  {
+    "id": "race-mgo-1305",
+    "title": "2027 나눔 레이스 인 용인",
+    "date": "2027-04-18",
+    "dayOfWeek": "일요일",
+    "region": "경기/인천",
+    "courses": [
+      "10K",
+      "5K"
+    ],
+    "location": "세리박 위드 용인",
+    "websiteUrl": "http://nanumrun.or.kr/main.php",
+    "status": "마감임박",
+    "isOverseas": false,
+    "host": "한국장애인문화협회 등"
   },
   {
     "id": "race-overseas-2026-nagano-marathon",
@@ -3680,6 +3867,23 @@
     "host": "Piero Rosa Salva"
   },
   {
+    "id": "race-mgo-1335",
+    "title": "제2회 안양천 장미꽃 축제 마라톤",
+    "date": "2027-05-22",
+    "dayOfWeek": "토요일",
+    "region": "서울",
+    "courses": [
+      "하프",
+      "10K",
+      "5K"
+    ],
+    "location": "신정교 하부 영롱이 억새구장",
+    "websiteUrl": "http://roserun.kr/",
+    "status": "접수중",
+    "isOverseas": false,
+    "host": "(사)행복한가게"
+  },
+  {
     "id": "race-overseas-2026-wvv-marathon-wuerzburg",
     "title": "WVV 마라톤 뷔르츠부르크",
     "date": "2027-05-23",
@@ -3710,6 +3914,23 @@
     "status": "접수중",
     "isOverseas": true,
     "host": "Johannes Langer"
+  },
+  {
+    "id": "race-mgo-1306",
+    "title": "제4회 마스터즈 하프 마라톤",
+    "date": "2027-05-23",
+    "dayOfWeek": "일요일",
+    "region": "서울",
+    "courses": [
+      "하프",
+      "10K",
+      "5K"
+    ],
+    "location": "뚝섬한강공원 수변무대",
+    "websiteUrl": "http://mastershalf.kr/",
+    "status": "접수중",
+    "isOverseas": false,
+    "host": "(사)사회안전예방중앙회"
   },
   {
     "id": "race-mgo-1254",
@@ -3790,6 +4011,22 @@
     "status": "접수중",
     "isOverseas": true,
     "host": "Shikhar Pandey"
+  },
+  {
+    "id": "race-mgo-1336",
+    "title": "2027 백양산 숲길건강달리기",
+    "date": "2027-05-30",
+    "dayOfWeek": "일요일",
+    "region": "경상/대구/부산",
+    "courses": [
+      "하프",
+      "10K"
+    ],
+    "location": "학생문화회관(성지곡)",
+    "websiteUrl": "http://www.bsama.co.kr/",
+    "status": "접수예정",
+    "isOverseas": false,
+    "host": "(사)부산아마추어마라톤클럽연맹"
   },
   {
     "id": "race-overseas-2027-15km-de-moulay-abdellah",
@@ -3921,6 +4158,23 @@
     "status": "접수중",
     "isOverseas": true,
     "host": "Patricia Tan"
+  },
+  {
+    "id": "race-mgo-1337",
+    "title": "제23회 영덕해변전국마라톤",
+    "date": "2027-06-13",
+    "dayOfWeek": "일요일",
+    "region": "경상/대구/부산",
+    "courses": [
+      "하프",
+      "10K",
+      "5K"
+    ],
+    "location": "고래불해수욕장일원 해안도로",
+    "websiteUrl": "http://www.runmp.kr",
+    "status": "접수예정",
+    "isOverseas": false,
+    "host": "영덕군"
   },
   {
     "id": "race-overseas-2026-phnom-penh-international-half-marathon",
