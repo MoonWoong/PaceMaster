@@ -362,6 +362,53 @@ function clampNum(v: number, lo: number, hi: number): number {
   return Math.min(hi, Math.max(lo, v));
 }
 
+function hexToRgbTuple(hex: string): [number, number, number] {
+  const h = hex.replace('#', '');
+  const v = h.length === 3 ? h.split('').map((c) => c + c).join('') : h;
+  const n = parseInt(v, 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+
+/**
+ * 스트릿 크루 테마용 반전 로고 오프스크린 캔버스 생성 (로고 로드 후 1회만 호출하여 캐시).
+ * 알파(가장자리 안티앨리어싱)는 그대로 유지하고,
+ * 어두운 브러시 픽셀은 #FFFFFF, 밝은 JOYFUL RUN 글씨 픽셀은 ST.bg(#111214)로 변환한다.
+ */
+function createInvertedStreetLogo(logoImg: HTMLImageElement): HTMLCanvasElement | null {
+  if (typeof document === 'undefined') return null;
+  const w = logoImg.naturalWidth;
+  const h = logoImg.naturalHeight;
+  if (w <= 0 || h <= 0) return null;
+
+  const offscreen = document.createElement('canvas');
+  offscreen.width = w;
+  offscreen.height = h;
+  const offCtx = offscreen.getContext('2d');
+  if (!offCtx) return null;
+
+  try {
+    offCtx.drawImage(logoImg, 0, 0, w, h);
+    const imgData = offCtx.getImageData(0, 0, w, h);
+    const data = imgData.data;
+    const [bgR, bgG, bgB] = hexToRgbTuple(ST.bg);
+
+    for (let i = 0; i < data.length; i += 4) {
+      if (data[i + 3] === 0) continue;
+      const lum = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+      // 어두운 픽셀(브러시) -> 0(#FFFFFF), 밝은 픽셀(글씨) -> 1(ST.bg #111214), 경계는 부드럽게 보간
+      const t = clampNum((lum - 16) / 223, 0, 1);
+      data[i] = Math.round(255 + (bgR - 255) * t);
+      data[i + 1] = Math.round(255 + (bgG - 255) * t);
+      data[i + 2] = Math.round(255 + (bgB - 255) * t);
+    }
+
+    offCtx.putImageData(imgData, 0, 0);
+    return offscreen;
+  } catch {
+    return null;
+  }
+}
+
 /** 코스 — 라벨 없이 선과 점만 (카드처럼 깔끔하게) */
 function drawRouteOn(
   ctx: CanvasRenderingContext2D,
@@ -645,7 +692,8 @@ function renderShareCard(
   format: ShareFormat,
   theme: 'editorial' | 'street',
   mapImg: HTMLImageElement | null,
-  logoImg: HTMLImageElement | null
+  logoImg: HTMLImageElement | null,
+  streetLogoCanvas: HTMLCanvasElement | null = null
 ): void {
   const street = theme === 'street';
   const P = street ? ST_PALETTE : ED_PALETTE;
@@ -882,9 +930,11 @@ function renderShareCard(
     const logoTop = Math.round(
       clampNum(logoCenterY - logoH / 2, headerEnd, H - bottomPad - logoH)
     );
+    const logoSource: CanvasImageSource =
+      street && streetLogoCanvas ? streetLogoCanvas : logoImg;
     ctx.save();
-    ctx.globalAlpha = street ? 0.9 : 0.92;
-    ctx.drawImage(logoImg, width - pad - logoW, logoTop, logoW, logoH);
+    ctx.globalAlpha = street ? 1 : 0.92;
+    ctx.drawImage(logoSource, width - pad - logoW, logoTop, logoW, logoH);
     ctx.restore();
   }
 
@@ -991,6 +1041,12 @@ export const TrainingShareModal: React.FC<TrainingShareModalProps> = ({
       alive = false;
     };
   }, []);
+
+  // 스트릿 크루 테마용 반전 로고 캐시 (로고 로드 후 1회 생성)
+  const streetLogoCanvas = useMemo(
+    () => (logoImg ? createInvertedStreetLogo(logoImg) : null),
+    [logoImg]
+  );
 
   const saveWeather = async (
     nextWeather: TrainingWeather | null,
@@ -1310,7 +1366,18 @@ export const TrainingShareModal: React.FC<TrainingShareModalProps> = ({
       });
     }
 
-    renderShareCard(canvas, ctx, width, baseHeight, data, format, theme, mapImg, logoImg);
+    renderShareCard(
+      canvas,
+      ctx,
+      width,
+      baseHeight,
+      data,
+      format,
+      theme,
+      mapImg,
+      logoImg,
+      streetLogoCanvas
+    );
 
     setPreviewDataUrl(canvas.toDataURL('image/png'));
   };
@@ -1340,7 +1407,7 @@ export const TrainingShareModal: React.FC<TrainingShareModalProps> = ({
   // Render on mount and state changes
   useEffect(() => {
     renderCard();
-  }, [theme, format, session, selectedMetrics, cleanTitle, routeData, mapImg, weather, temperature, startTime, showLogo, logoImg, fontRevision]);
+  }, [theme, format, session, selectedMetrics, cleanTitle, routeData, mapImg, weather, temperature, startTime, showLogo, logoImg, streetLogoCanvas, fontRevision]);
 
   // Handle Download PNG
   const handleDownload = async () => {
