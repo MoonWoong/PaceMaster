@@ -196,6 +196,8 @@ export const DashboardAnalyticsDeck: React.FC<DashboardAnalyticsDeckProps> = ({
           <div className="animate-fadeIn">
             <WeeklyDistanceBarChart
               sessions={sessions}
+              maxHr={parseInt(maxHr, 10) || 190}
+              thresholdHr={parseInt(thresholdHr, 10) || undefined}
               onNavigateToRecords={onNavigateToRecords}
               isNested={true}
             />

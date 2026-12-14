@@ -5,6 +5,7 @@
  */
 
 import { haversineM, kstHhMm, resampleRoute } from './gpx';
+import { minettiCostRatio } from './gap';
 import { calculateHeartRateZones, formatPace } from './vdot';
 import type { HrZoneSeconds, TrainingLap, TrainingRouteMeta } from '../types';
 
@@ -28,6 +29,8 @@ export interface ParsedTcx {
   totalDistanceKm: number;
   totalTime: string;
   avgPace: string;
+  gap?: string;
+  gapSeconds?: number;
   avgHr: number;
   maxHr: number;
   laps: TrainingLap[];
@@ -185,6 +188,98 @@ function classifyHrZone(
   return 'z1';
 }
 
+const MIN_GAP_SEGMENT_M = 3;
+
+interface GapAccum {
+  validDistM: number;
+  equivDistM: number;
+}
+
+/**
+ * 트랙포인트 열의 인접 구간(d >= 3m, 고도 존재)마다 Minetti(2002) 평지 환산 거리를 누적한다.
+ * 고도가 없는 지점은 기준점을 초기화해 제외하고, d < 3m 인 1초 간격/정지 구간은 3m 이상 이동할 때까지 합쳐 계산한다.
+ */
+function accumulateTrackGap(points: RawTrackpoint[], acc: GapAccum): void {
+  let anchor: { altM: number; distM?: number } | null = null;
+  let prevTp: RawTrackpoint | null = null;
+  let pendingDistM = 0;
+
+  for (const tp of points) {
+    if (tp.altM === undefined || !isFinite(tp.altM)) {
+      anchor = null;
+      prevTp = tp;
+      pendingDistM = 0;
+      continue;
+    }
+
+    if (anchor === null) {
+      anchor = { altM: tp.altM, distM: tp.distM };
+      prevTp = tp;
+      pendingDistM = 0;
+      continue;
+    }
+
+    let stepD = 0;
+    if (prevTp && prevTp.distM !== undefined && tp.distM !== undefined) {
+      const diff = tp.distM - prevTp.distM;
+      if (isFinite(diff) && diff > 0) stepD = diff;
+    }
+    if (stepD <= 0 && prevTp?.pos && tp.pos) {
+      const h = haversineM(prevTp.pos, tp.pos);
+      if (isFinite(h) && h > 0) stepD = h;
+    }
+
+    pendingDistM += stepD;
+    prevTp = tp;
+
+    let segD = pendingDistM;
+    if (anchor.distM !== undefined && tp.distM !== undefined) {
+      const diff = tp.distM - anchor.distM;
+      if (isFinite(diff) && diff > 0) segD = diff;
+    }
+
+    if (segD < MIN_GAP_SEGMENT_M) {
+      continue;
+    }
+
+    const dh = tp.altM - anchor.altM;
+    const ratio = minettiCostRatio(dh / segD);
+    acc.validDistM += segD;
+    acc.equivDistM += segD * ratio;
+
+    anchor = { altM: tp.altM, distM: tp.distM };
+    pendingDistM = 0;
+  }
+}
+
+function computeGapFromAccum(
+  acc: GapAccum,
+  refDistM: number,
+  timeSec: number
+): { gap: string; gapSeconds: number } | undefined {
+  if (
+    refDistM <= 0 ||
+    timeSec <= 0 ||
+    acc.validDistM <= 0 ||
+    acc.equivDistM <= 0 ||
+    acc.validDistM < refDistM * 0.5
+  ) {
+    return undefined;
+  }
+
+  const costFactor = acc.equivDistM / acc.validDistM;
+  const flatEquivDistM = refDistM * costFactor;
+  if (flatEquivDistM <= 0) return undefined;
+
+  const gapSeconds = timeSec / (flatEquivDistM / 1000);
+  if (!isFinite(gapSeconds) || gapSeconds <= 0) return undefined;
+
+  const formatted = formatPace(gapSeconds);
+  if (formatted === "-'--\"") return undefined;
+
+  return { gap: formatted, gapSeconds };
+}
+
 /** Garmin Connect TCX XML 텍스트를 파싱해 PaceMaster 데이터 구조로 변환 */
 export function parseTcx(xml: string, opts?: ParseTcxOptions): ParsedTcx {
   if (!xml || !xml.trim()) {
@@ -226,9 +321,11 @@ export function parseTcx(xml: string, opts?: ParseTcxOptions): ParsedTcx {
     lapMaxHr?: number;
     tpAvgHr?: number;
     tpMaxHr?: number;
+    avgGap?: string;
   }
 
   const rawLaps: RawLapSummary[] = [];
+  const sessionGapAcc: GapAccum = { validDistM: 0, equivDistM: 0 };
 
   const collectTrackpoint = (tp: RawTrackpoint) => {
     allTrackpoints.push(tp);
@@ -251,6 +348,7 @@ export function parseTcx(xml: string, opts?: ParseTcxOptions): ParsedTcx {
 
       const lapHrs: number[] = [];
       const lapCoords: [number, number][] = [];
+      const lapGapAcc: GapAccum = { validDistM: 0, equivDistM: 0 };
       let lapFirstTimeMs = NaN;
       let lapLastTimeMs = NaN;
       let lapFirstDistM: number | undefined;
@@ -259,9 +357,11 @@ export function parseTcx(xml: string, opts?: ParseTcxOptions): ParsedTcx {
       const trackEls = getDirectChildren(lapEl, 'Track');
       for (const trackEl of trackEls) {
         const tpEls = getDirectChildren(trackEl, 'Trackpoint');
+        const trackPoints: RawTrackpoint[] = [];
         for (const tpEl of tpEls) {
           const tp = parseTrackpointElement(tpEl);
           collectTrackpoint(tp);
+          trackPoints.push(tp);
           if (tp.hr !== undefined) lapHrs.push(tp.hr);
           if (tp.pos) lapCoords.push(tp.pos);
           if (isFinite(tp.timeMs)) {
@@ -273,6 +373,8 @@ export function parseTcx(xml: string, opts?: ParseTcxOptions): ParsedTcx {
             lapLastDistM = tp.distM;
           }
         }
+        accumulateTrackGap(trackPoints, lapGapAcc);
+        accumulateTrackGap(trackPoints, sessionGapAcc);
       }
 
       const timeSec =
@@ -292,6 +394,7 @@ export function parseTcx(xml: string, opts?: ParseTcxOptions): ParsedTcx {
       const tpAvgHr =
         lapHrs.length > 0 ? lapHrs.reduce((sum, v) => sum + v, 0) / lapHrs.length : undefined;
       const tpMaxHr = lapHrs.length > 0 ? Math.max(...lapHrs) : undefined;
+      const lapGap = computeGapFromAccum(lapGapAcc, distM, timeSec)?.gap;
 
       rawLaps.push({
         timeSec,
@@ -301,13 +404,18 @@ export function parseTcx(xml: string, opts?: ParseTcxOptions): ParsedTcx {
         lapMaxHr,
         tpAvgHr,
         tpMaxHr,
+        avgGap: lapGap,
       });
     }
   } else {
     const tpEls = getTags(activityEl, 'Trackpoint');
+    const trackPoints: RawTrackpoint[] = [];
     for (const tpEl of tpEls) {
-      collectTrackpoint(parseTrackpointElement(tpEl));
+      const tp = parseTrackpointElement(tpEl);
+      collectTrackpoint(tp);
+      trackPoints.push(tp);
     }
+    accumulateTrackGap(trackPoints, sessionGapAcc);
   }
 
   if (rawPoints.length < 2) {
@@ -381,12 +489,14 @@ export function parseTcx(xml: string, opts?: ParseTcxOptions): ParsedTcx {
     maxHr = Math.round(Math.max(...allTpHrs));
   }
 
+  const sessionGapResult = computeGapFromAccum(sessionGapAcc, totalDistM, totalTimeSec);
+
   // 랩 목록 생성
   let cumTimeSec = 0;
   const laps: TrainingLap[] = rawLaps.map((lap, idx) => {
     cumTimeSec += lap.timeSec;
     const lapDistKm = round2(lap.distM / 1000);
-    return {
+    const lapItem: TrainingLap = {
       lap: idx + 1,
       time: formatHhMmSs(lap.timeSec),
       cumulativeTime: formatHhMmSs(cumTimeSec),
@@ -396,6 +506,10 @@ export function parseTcx(xml: string, opts?: ParseTcxOptions): ParsedTcx {
       avgHr: Math.round(lap.lapAvgHr ?? lap.tpAvgHr ?? 0),
       maxHr: Math.round(lap.lapMaxHr ?? lap.tpMaxHr ?? 0),
     };
+    if (lap.avgGap !== undefined) {
+      lapItem.avgGap = lap.avgGap;
+    }
+    return lapItem;
   });
 
   // 고도 메타 (상승 +0.5m 이상만 누적)
@@ -468,6 +582,9 @@ export function parseTcx(xml: string, opts?: ParseTcxOptions): ParsedTcx {
     totalDistanceKm,
     totalTime,
     avgPace,
+    ...(sessionGapResult
+      ? { gap: sessionGapResult.gap, gapSeconds: sessionGapResult.gapSeconds }
+      : {}),
     avgHr,
     maxHr,
     laps,

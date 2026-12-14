@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { TrainingSession, HrZoneSeconds } from '../types';
 import { calculateHeartRateZones, formatPace, parseTimeToSeconds } from '../lib/vdot';
+import { computeHrDriftPoints, HrDriftPoint } from '../lib/hrDrift';
 
 const HR_ZONE_KEYS: (keyof HrZoneSeconds)[] = ['z1', 'z2', 'z3', 'z4', 'z5'];
 const HR_ZONE_SHORT_LABELS = ['회복', '유산소', '템포', '역치', '무산소'];
@@ -54,6 +55,60 @@ function getZonePercents(zones: HrZoneSeconds): number[] {
       }
     });
   return raw.map((r) => r.base);
+}
+
+function getDriftStatus(pct: number): {
+  label: '양호' | '보통' | '주의';
+  textClass: string;
+  badgeClass: string;
+  dotColor: string;
+  guidance: string;
+} {
+  if (pct <= 5) {
+    return {
+      label: '양호',
+      textClass: 'text-emerald-700 dark:text-emerald-400',
+      badgeClass:
+        'bg-emerald-100 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-300 border-emerald-300 dark:border-emerald-800',
+      dotColor: '#059669',
+      guidance:
+        '후반 심박 상승이 적어 유산소 효율이 안정적입니다. (상승 시 피로·수분·더위·페이스 오버 점검)',
+    };
+  }
+  if (pct <= 10) {
+    return {
+      label: '보통',
+      textClass: 'text-amber-700 dark:text-amber-400',
+      badgeClass:
+        'bg-amber-100 dark:bg-amber-950/70 text-amber-800 dark:text-amber-300 border-amber-300 dark:border-amber-800',
+      dotColor: '#d97706',
+      guidance:
+        '후반 심박 드리프트가 다소 나타났습니다. 피로·수분·더위·페이스 오버 여부를 점검해 보세요.',
+    };
+  }
+  return {
+    label: '주의',
+    textClass: 'text-rose-700 dark:text-rose-400',
+    badgeClass:
+      'bg-rose-100 dark:bg-rose-950/70 text-rose-800 dark:text-rose-300 border-rose-300 dark:border-rose-800',
+    dotColor: '#e11d48',
+    guidance:
+      '후반 에어로빅 디커플링이 10%를 초과했습니다. 피로·수분·더위·페이스 오버를 반드시 점검하세요.',
+  };
+}
+
+function formatDriftPct(pct: number): string {
+  const fixed = pct.toFixed(1);
+  return pct > 0 ? `+${fixed}%` : `${fixed}%`;
+}
+
+function formatShortMmDd(dateStr: string): string {
+  const clean = String(dateStr || '').trim().replace(/\./g, '-');
+  const parts = clean.split('-');
+  if (parts.length >= 3) {
+    return `${parts[1]}.${parts[2].slice(0, 2)}`;
+  }
+  return dateStr;
 }
 
 interface HeartRateTrendAnalyticsProps {
@@ -117,6 +172,7 @@ export const HeartRateTrendAnalytics: React.FC<HeartRateTrendAnalyticsProps> = (
   const [activeTabSubView, setActiveTabSubView] = useState<'trends' | 'scatter'>('trends');
   const [hoveredWeek, setHoveredWeek] = useState<WeeklyHrDataPoint | null>(null);
   const [hoveredScatter, setHoveredScatter] = useState<SessionScatterPoint | null>(null);
+  const [hoveredDriftIdx, setHoveredDriftIdx] = useState<number | null>(null);
 
   // SVG Chart Refs
   const trendChartRef = useRef<SVGSVGElement | null>(null);
@@ -423,6 +479,42 @@ export const HeartRateTrendAnalytics: React.FC<HeartRateTrendAnalyticsProps> = (
       recentSessions: matched.slice(0, 8),
     };
   }, [sessions, displayedWeeks]);
+
+  // 심박 드리프트 (에어로빅 디커플링) 분석 데이터 — 최근 최대 16세션
+  const hrDriftData = useMemo(() => {
+    const points = computeHrDriftPoints(sessions, 16);
+    if (points.length === 0) return null;
+
+    const avgDecoupling =
+      Math.round(
+        (points.reduce((sum, p) => sum + p.decouplingPct, 0) / points.length) * 10
+      ) / 10;
+    const latest = points[0];
+    const latestStatus = getDriftStatus(latest.decouplingPct);
+    const chartPoints = [...points].reverse(); // 과거 → 최신 순
+
+    const rawMin = Math.min(...chartPoints.map((p) => p.decouplingPct));
+    const rawMax = Math.max(...chartPoints.map((p) => p.decouplingPct));
+    const yMin = Math.max(-10, Math.min(0, Math.floor((rawMin - 1) / 5) * 5));
+    const yMax = Math.min(20, Math.max(15, Math.ceil((rawMax + 1) / 5) * 5));
+
+    const yTicks: number[] = [];
+    for (let v = yMin; v <= yMax; v += 5) {
+      yTicks.push(v);
+    }
+
+    return {
+      points,
+      chartPoints,
+      recentRows: points.slice(0, 8),
+      avgDecoupling,
+      latest,
+      latestStatus,
+      yMin,
+      yMax,
+      yTicks,
+    };
+  }, [sessions]);
 
   // Scatter points: All individual sessions in the active range
   const scatterPoints = useMemo<SessionScatterPoint[]>(() => {
@@ -1134,6 +1226,377 @@ export const HeartRateTrendAnalytics: React.FC<HeartRateTrendAnalyticsProps> = (
           </div>
         </div>
       )}
+
+      {/* 심박 드리프트 · 에어로빅 디커플링 카드 (대상 세션이 1회 이상일 때만 표시) */}
+      {hrDriftData && (() => {
+        const { chartPoints, recentRows, avgDecoupling, latest, latestStatus, yMin, yMax, yTicks } =
+          hrDriftData;
+        const avgStatus = getDriftStatus(avgDecoupling);
+
+        const W = 760;
+        const H = 220;
+        const pad = { top: 18, right: 24, bottom: 32, left: 46 };
+        const innerW = W - pad.left - pad.right;
+        const innerH = H - pad.top - pad.bottom;
+
+        const ySpan = Math.max(1, yMax - yMin);
+        const yToPx = (val: number) => {
+          const clamped = Math.max(yMin, Math.min(yMax, val));
+          return pad.top + ((yMax - clamped) / ySpan) * innerH;
+        };
+        const xToPx = (idx: number) => {
+          if (chartPoints.length <= 1) return pad.left + innerW / 2;
+          return pad.left + (idx / (chartPoints.length - 1)) * innerW;
+        };
+
+        const yTopGreen = yToPx(Math.min(5, yMax));
+        const yBotGreen = yToPx(yMin);
+        const yTopAmber = yToPx(Math.min(10, yMax));
+        const yBotAmber = yToPx(Math.max(5, yMin));
+        const yTopRose = yToPx(yMax);
+        const yBotRose = yToPx(Math.max(10, yMin));
+
+        const linePointsAttr = chartPoints
+          .map((p, idx) => `${xToPx(idx).toFixed(1)},${yToPx(p.decouplingPct).toFixed(1)}`)
+          .join(' ');
+
+        const activeHoverPoint: HrDriftPoint | null =
+          hoveredDriftIdx !== null && chartPoints[hoveredDriftIdx]
+            ? chartPoints[hoveredDriftIdx]
+            : null;
+
+        const labelStep = chartPoints.length > 10 ? 2 : 1;
+
+        return (
+          <div className="p-4 sm:p-5 rounded-xl bg-stone-50/80 dark:bg-stone-850 border border-stone-200 dark:border-stone-800 space-y-4">
+            {/* Header */}
+            <div className="flex flex-col sm:flex-row sm:items-baseline justify-between gap-1.5">
+              <div className="flex items-center gap-2 flex-wrap">
+                <h4 className="text-sm font-bold text-stone-900 dark:text-white">
+                  심박 드리프트 · 에어로빅 디커플링
+                </h4>
+                <span
+                  className={`text-[11px] font-bold px-2 py-0.5 rounded-md border ${latestStatus.badgeClass}`}
+                >
+                  최근 {formatDriftPct(latest.decouplingPct)} · {latestStatus.label}
+                </span>
+              </div>
+              <div className="flex items-center gap-2 text-xs text-stone-500 dark:text-stone-400 font-mono tabular-nums">
+                <span>측정 {hrDriftData.points.length}회</span>
+                <span aria-hidden="true">·</span>
+                <span>
+                  평균{' '}
+                  <strong className={avgStatus.textClass}>
+                    {formatDriftPct(avgDecoupling)}
+                  </strong>
+                </span>
+              </div>
+            </div>
+
+            {/* 3 Summary Metrics + Guidance */}
+            <div className="grid grid-cols-3 gap-2 sm:gap-3">
+              <div className="p-2.5 sm:p-3 rounded-lg bg-white dark:bg-stone-900/70 border border-stone-200/80 dark:border-stone-800">
+                <div className="text-[10px] sm:text-[11px] text-stone-500 dark:text-stone-400">
+                  측정 세션
+                </div>
+                <div className="mt-0.5 text-base sm:text-lg font-extrabold font-mono tabular-nums text-stone-900 dark:text-white">
+                  {hrDriftData.points.length}
+                  <span className="text-[11px] font-normal text-stone-500 ml-0.5">회</span>
+                </div>
+              </div>
+              <div className="p-2.5 sm:p-3 rounded-lg bg-white dark:bg-stone-900/70 border border-stone-200/80 dark:border-stone-800">
+                <div className="text-[10px] sm:text-[11px] text-stone-500 dark:text-stone-400">
+                  평균 디커플링
+                </div>
+                <div
+                  className={`mt-0.5 text-base sm:text-lg font-extrabold font-mono tabular-nums ${avgStatus.textClass}`}
+                >
+                  {formatDriftPct(avgDecoupling)}
+                </div>
+              </div>
+              <div className="p-2.5 sm:p-3 rounded-lg bg-white dark:bg-stone-900/70 border border-stone-200/80 dark:border-stone-800">
+                <div className="text-[10px] sm:text-[11px] text-stone-500 dark:text-stone-400">
+                  최근 세션 판정
+                </div>
+                <div className="mt-0.5 flex items-baseline gap-1.5 flex-wrap">
+                  <span className={`text-base sm:text-lg font-extrabold ${latestStatus.textClass}`}>
+                    {latestStatus.label}
+                  </span>
+                  <span className="text-[11px] font-mono tabular-nums text-stone-500 dark:text-stone-400">
+                    ({formatDriftPct(latest.decouplingPct)})
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex items-start gap-2 px-3 py-2 rounded-lg bg-white/80 dark:bg-stone-900/60 border border-stone-200/70 dark:border-stone-800 text-xs text-stone-600 dark:text-stone-300">
+              <Info className="w-3.5 h-3.5 text-stone-400 shrink-0 mt-0.5" />
+              <span>{latestStatus.guidance}</span>
+            </div>
+
+            {/* 추이 꺾은선 그래프 (최대 16세션) */}
+            <div className="rounded-lg bg-white dark:bg-stone-900/70 border border-stone-200/80 dark:border-stone-800 p-3 space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                <span className="font-semibold text-stone-700 dark:text-stone-300">
+                  디커플링 추이 (최근 {chartPoints.length}세션)
+                </span>
+                {activeHoverPoint ? (
+                  <span className="font-mono tabular-nums text-stone-700 dark:text-stone-200 truncate">
+                    {activeHoverPoint.date} {activeHoverPoint.title} ·{' '}
+                    <strong className={getDriftStatus(activeHoverPoint.decouplingPct).textClass}>
+                      {formatDriftPct(activeHoverPoint.decouplingPct)}
+                    </strong>{' '}
+                    ({activeHoverPoint.firstPace}/{activeHoverPoint.firstHr} →{' '}
+                    {activeHoverPoint.secondPace}/{activeHoverPoint.secondHr}bpm)
+                  </span>
+                ) : (
+                  <div className="flex items-center gap-3 text-[10px] text-stone-500 dark:text-stone-400">
+                    <span className="inline-flex items-center gap-1">
+                      <span className="w-2 h-2 rounded-xs bg-emerald-500/70" />
+                      ≤5% 양호
+                    </span>
+                    <span className="inline-flex items-center gap-1">
+                      <span className="w-2 h-2 rounded-xs bg-amber-500/70" />
+                      5~10% 보통
+                    </span>
+                    <span className="inline-flex items-center gap-1">
+                      <span className="w-2 h-2 rounded-xs bg-rose-500/70" />
+                      &gt;10% 주의
+                    </span>
+                  </div>
+                )}
+              </div>
+
+              <svg
+                viewBox={`0 0 ${W} ${H}`}
+                className="w-full h-48 sm:h-56 overflow-visible"
+                role="img"
+                aria-label="심박 드리프트 디커플링 추이 차트"
+              >
+                {/* 배경 밴드: 초록(≤5%) / 앰버(5~10%) / 로즈(>10%) */}
+                {yBotGreen > yTopGreen && (
+                  <rect
+                    x={pad.left}
+                    y={yTopGreen}
+                    width={innerW}
+                    height={yBotGreen - yTopGreen}
+                    fill="#10b981"
+                    fillOpacity={0.09}
+                  />
+                )}
+                {yBotAmber > yTopAmber && (
+                  <rect
+                    x={pad.left}
+                    y={yTopAmber}
+                    width={innerW}
+                    height={yBotAmber - yTopAmber}
+                    fill="#f59e0b"
+                    fillOpacity={0.11}
+                  />
+                )}
+                {yBotRose > yTopRose && (
+                  <rect
+                    x={pad.left}
+                    y={yTopRose}
+                    width={innerW}
+                    height={yBotRose - yTopRose}
+                    fill="#f43f5e"
+                    fillOpacity={0.1}
+                  />
+                )}
+
+                {/* Y축 눈금 및 격자선 */}
+                {yTicks.map((tick) => {
+                  const y = yToPx(tick);
+                  const isRef5 = tick === 5;
+                  const isRef10 = tick === 10;
+                  const isZero = tick === 0;
+                  return (
+                    <g key={tick}>
+                      <line
+                        x1={pad.left}
+                        x2={W - pad.right}
+                        y1={y}
+                        y2={y}
+                        stroke={
+                          isRef10
+                            ? '#e11d48'
+                            : isRef5
+                              ? '#d97706'
+                              : isZero
+                                ? '#a8a29e'
+                                : '#d6d3d1'
+                        }
+                        strokeWidth={isRef5 || isRef10 ? 1.25 : 0.8}
+                        strokeDasharray={isRef5 || isRef10 ? '4 3' : isZero ? undefined : '2 3'}
+                        strokeOpacity={isRef5 || isRef10 ? 0.75 : 0.6}
+                      />
+                      <text
+                        x={pad.left - 8}
+                        y={y + 3.5}
+                        textAnchor="end"
+                        fontSize="10"
+                        className="fill-stone-500 dark:fill-stone-400 font-mono"
+                      >
+                        {tick}%
+                      </text>
+                    </g>
+                  );
+                })}
+
+                {/* 5% · 10% 기준선 우측 라벨 */}
+                <text
+                  x={W - pad.right - 4}
+                  y={yToPx(5) - 4}
+                  textAnchor="end"
+                  fontSize="9.5"
+                  fontWeight="600"
+                  fill="#b45309"
+                >
+                  5% 기준
+                </text>
+                <text
+                  x={W - pad.right - 4}
+                  y={yToPx(10) - 4}
+                  textAnchor="end"
+                  fontSize="9.5"
+                  fontWeight="600"
+                  fill="#be123c"
+                >
+                  10% 주의
+                </text>
+
+                {/* 연결 꺾은선 */}
+                {chartPoints.length >= 2 && (
+                  <polyline
+                    fill="none"
+                    stroke="#57534e"
+                    strokeWidth={2}
+                    strokeLinejoin="round"
+                    strokeLinecap="round"
+                    points={linePointsAttr}
+                  />
+                )}
+
+                {/* 데이터 포인트 및 X축 날짜 라벨 */}
+                {chartPoints.map((pt, idx) => {
+                  const cx = xToPx(idx);
+                  const cy = yToPx(pt.decouplingPct);
+                  const st = getDriftStatus(pt.decouplingPct);
+                  const isHov = hoveredDriftIdx === idx;
+                  const showXLabel =
+                    idx === 0 ||
+                    idx === chartPoints.length - 1 ||
+                    idx % labelStep === 0;
+
+                  return (
+                    <g
+                      key={`${pt.date}_${idx}`}
+                      className="cursor-pointer"
+                      onMouseEnter={() => setHoveredDriftIdx(idx)}
+                      onMouseLeave={() => setHoveredDriftIdx(null)}
+                    >
+                      <circle
+                        cx={cx}
+                        cy={cy}
+                        r={isHov ? 6 : 4.5}
+                        fill={st.dotColor}
+                        stroke="#ffffff"
+                        strokeWidth={2}
+                      >
+                        <title>
+                          {`${pt.date} ${pt.title} · 디커플링 ${formatDriftPct(pt.decouplingPct)} (전반 ${pt.firstPace} ${pt.firstHr}bpm / 후반 ${pt.secondPace} ${pt.secondHr}bpm)`}
+                        </title>
+                      </circle>
+                      {(isHov || chartPoints.length <= 6) && (
+                        <text
+                          x={cx}
+                          y={cy - 9}
+                          textAnchor="middle"
+                          fontSize="9.5"
+                          fontWeight="700"
+                          fill={st.dotColor}
+                          className="font-mono"
+                        >
+                          {formatDriftPct(pt.decouplingPct)}
+                        </text>
+                      )}
+                      {showXLabel && (
+                        <text
+                          x={cx}
+                          y={H - 8}
+                          textAnchor="middle"
+                          fontSize="10"
+                          className="fill-stone-500 dark:fill-stone-400 font-mono"
+                        >
+                          {formatShortMmDd(pt.date)}
+                        </text>
+                      )}
+                    </g>
+                  );
+                })}
+              </svg>
+            </div>
+
+            {/* 최근 8세션 상세 표 */}
+            <div className="overflow-x-auto rounded-lg border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900/60">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-stone-100/90 dark:bg-stone-800/80 text-[11px] text-stone-600 dark:text-stone-300 border-b border-stone-200 dark:border-stone-700 font-semibold">
+                  <tr>
+                    <th className="py-2 px-2.5 whitespace-nowrap">날짜</th>
+                    <th className="py-2 px-2.5">제목</th>
+                    <th className="py-2 px-2.5 text-right whitespace-nowrap">거리</th>
+                    <th className="py-2 px-2.5 text-right whitespace-nowrap">전반 페이스/심박</th>
+                    <th className="py-2 px-2.5 text-right whitespace-nowrap">후반 페이스/심박</th>
+                    <th className="py-2 px-2.5 text-right whitespace-nowrap">드리프트%</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-stone-100 dark:divide-stone-800 font-mono tabular-nums">
+                  {recentRows.map((row, rIdx) => {
+                    const st = getDriftStatus(row.decouplingPct);
+                    return (
+                      <tr
+                        key={`${row.date}_${row.title}_${rIdx}`}
+                        className="hover:bg-stone-50 dark:hover:bg-stone-800/40 transition-colors"
+                      >
+                        <td className="py-2 px-2.5 text-[11px] text-stone-500 dark:text-stone-400 whitespace-nowrap">
+                          {row.date}
+                        </td>
+                        <td className="py-2 px-2.5 font-sans font-medium text-stone-800 dark:text-stone-200 max-w-[160px] truncate">
+                          {row.title}
+                        </td>
+                        <td className="py-2 px-2.5 text-right text-stone-700 dark:text-stone-300 whitespace-nowrap">
+                          {row.distanceKm.toFixed(1)}km
+                        </td>
+                        <td className="py-2 px-2.5 text-right text-stone-700 dark:text-stone-300 whitespace-nowrap">
+                          <span>{row.firstPace}</span>
+                          <span className="text-stone-400 mx-1">/</span>
+                          <span className="text-rose-700 dark:text-rose-300">{row.firstHr}bpm</span>
+                        </td>
+                        <td className="py-2 px-2.5 text-right text-stone-700 dark:text-stone-300 whitespace-nowrap">
+                          <span>{row.secondPace}</span>
+                          <span className="text-stone-400 mx-1">/</span>
+                          <span className="text-rose-700 dark:text-rose-300">{row.secondHr}bpm</span>
+                        </td>
+                        <td
+                          className={`py-2 px-2.5 text-right font-bold whitespace-nowrap ${st.textClass}`}
+                        >
+                          {formatDriftPct(row.decouplingPct)}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+
+            {/* 캡션 */}
+            <p className="text-[11px] text-stone-500 dark:text-stone-400">
+              랩 2개 이상 + 평균 심박이 있는 5km 또는 30분 이상 세션 기준
+            </p>
+          </div>
+        );
+      })()}
 
       {/* 4 Summary KPI Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">

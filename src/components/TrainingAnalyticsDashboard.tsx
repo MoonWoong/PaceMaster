@@ -14,9 +14,85 @@ import {
   PieChart as PieIcon,
   HelpCircle,
   RefreshCw,
+  Heart,
 } from 'lucide-react';
-import { TrainingSession } from '../types';
+import { HrZoneSeconds, TrainingSession } from '../types';
 import { calculateHeartRateZones, HeartRateZone } from '../lib/vdot';
+
+const HR_ZONE_KEYS: (keyof HrZoneSeconds)[] = ['z1', 'z2', 'z3', 'z4', 'z5'];
+const HR_ZONE_SHORT_LABELS = ['회복', '유산소', '템포', '역치', '최대'] as const;
+
+function formatZoneDuration(sec: number): string {
+  const s = Math.max(0, Math.round(sec));
+  if (s === 0) return '0m';
+  if (s < 60) return `${s}s`;
+  const totalMin = Math.round(s / 60);
+  if (totalMin < 60) return `${totalMin}m`;
+  const h = Math.floor(totalMin / 60);
+  const m = totalMin % 60;
+  return m > 0 ? `${h}h ${m}m` : `${h}h`;
+}
+
+function getPolarizedVerdict(highExactPct: number): {
+  label: string;
+  badgeClass: string;
+} {
+  if (highExactPct < 5) {
+    return {
+      label: '저강도 위주',
+      badgeClass:
+        'bg-sky-100 dark:bg-sky-950/70 text-sky-800 dark:text-sky-300 border-sky-300 dark:border-sky-800',
+    };
+  }
+  if (highExactPct <= 15) {
+    return {
+      label: '저강도 중심 안정',
+      badgeClass:
+        'bg-emerald-100 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-300 border-emerald-300 dark:border-emerald-800',
+    };
+  }
+  if (highExactPct <= 25) {
+    return {
+      label: '80/20 균형 양호',
+      badgeClass:
+        'bg-emerald-100 dark:bg-emerald-950/70 text-emerald-900 dark:text-emerald-300 border-emerald-400 dark:border-emerald-700',
+    };
+  }
+  return {
+    label: '중·고강도 과다',
+    badgeClass:
+      'bg-rose-100 dark:bg-rose-950/70 text-rose-800 dark:text-rose-300 border-rose-300 dark:border-rose-800',
+  };
+}
+
+function computeAdjustedZonePcts(zoneSeconds: HrZoneSeconds, totalSec: number): number[] {
+  if (totalSec <= 0) return [0, 0, 0, 0, 0];
+  const raw = HR_ZONE_KEYS.map((k) => {
+    const sec = zoneSeconds[k];
+    return sec > 0 ? (sec / totalSec) * 100 : 0;
+  });
+
+  let deficit = 0;
+  const adjusted = raw.map((pct) => {
+    if (pct > 0 && pct < 1) {
+      deficit += 1 - pct;
+      return 1;
+    }
+    return pct;
+  });
+
+  if (deficit > 0) {
+    const reducibleSum = adjusted.reduce((sum, pct) => sum + (pct > 1 ? pct - 1 : 0), 0);
+    if (reducibleSum > 0) {
+      for (let i = 0; i < adjusted.length; i++) {
+        if (adjusted[i] > 1) {
+          adjusted[i] -= deficit * ((adjusted[i] - 1) / reducibleSum);
+        }
+      }
+    }
+  }
+  return adjusted;
+}
 
 interface TrainingAnalyticsDashboardProps {
   sessions: TrainingSession[];
@@ -38,6 +114,9 @@ interface WeeklyDataPoint {
   avgHr: number;
   movingAverage: number;
   wowGrowthPct: number | null; // Week over week growth percentage
+  zoneSeconds: HrZoneSeconds;
+  zoneTotalSeconds: number;
+  zoneSessionCount: number;
 }
 
 interface IntensityZoneData {
@@ -60,6 +139,7 @@ export const TrainingAnalyticsDashboard: React.FC<TrainingAnalyticsDashboardProp
   const [timeRange, setTimeRange] = useState<'4w' | '8w' | '12w' | 'all'>('4w');
   const [hoveredWeek, setHoveredWeek] = useState<WeeklyDataPoint | null>(null);
   const [hoveredZone, setHoveredZone] = useState<IntensityZoneData | null>(null);
+  const [hoveredPolarizedIdx, setHoveredPolarizedIdx] = useState<number | null>(null);
 
   // SVG Refs
   const mileageChartRef = useRef<SVGSVGElement | null>(null);
@@ -120,11 +200,13 @@ export const TrainingAnalyticsDashboard: React.FC<TrainingAnalyticsDashboardProp
         Math.round(w.sessions.reduce((acc, s) => acc + s.totalDistanceKm, 0) * 10) / 10;
       const sessionCount = w.sessions.length;
 
-      // Calculate weighted avg pace
+      // Calculate weighted avg pace & weekly HR zone accumulation
       let totalPaceSeconds = 0;
       let paceCount = 0;
       let totalHr = 0;
       let hrCount = 0;
+      const zoneSeconds: HrZoneSeconds = { z1: 0, z2: 0, z3: 0, z4: 0, z5: 0 };
+      let zoneSessionCount = 0;
 
       w.sessions.forEach((s) => {
         if (s.avgPace) {
@@ -138,7 +220,29 @@ export const TrainingAnalyticsDashboard: React.FC<TrainingAnalyticsDashboardProp
           totalHr += s.avgHr * s.totalDistanceKm;
           hrCount += s.totalDistanceKm;
         }
+        if (s.hrZoneSeconds) {
+          const z1 = Math.max(0, Number(s.hrZoneSeconds.z1) || 0);
+          const z2 = Math.max(0, Number(s.hrZoneSeconds.z2) || 0);
+          const z3 = Math.max(0, Number(s.hrZoneSeconds.z3) || 0);
+          const z4 = Math.max(0, Number(s.hrZoneSeconds.z4) || 0);
+          const z5 = Math.max(0, Number(s.hrZoneSeconds.z5) || 0);
+          if (z1 + z2 + z3 + z4 + z5 > 0) {
+            zoneSeconds.z1 += z1;
+            zoneSeconds.z2 += z2;
+            zoneSeconds.z3 += z3;
+            zoneSeconds.z4 += z4;
+            zoneSeconds.z5 += z5;
+            zoneSessionCount += 1;
+          }
+        }
       });
+
+      const zoneTotalSeconds =
+        zoneSeconds.z1 +
+        zoneSeconds.z2 +
+        zoneSeconds.z3 +
+        zoneSeconds.z4 +
+        zoneSeconds.z5;
 
       const avgPaceSec = paceCount > 0 ? Math.round(totalPaceSeconds / paceCount) : 300;
       const paceMin = Math.floor(avgPaceSec / 60);
@@ -190,6 +294,9 @@ export const TrainingAnalyticsDashboard: React.FC<TrainingAnalyticsDashboardProp
         avgHr,
         movingAverage: movingAvg,
         wowGrowthPct,
+        zoneSeconds,
+        zoneTotalSeconds,
+        zoneSessionCount,
       };
     });
 
@@ -208,6 +315,74 @@ export const TrainingAnalyticsDashboard: React.FC<TrainingAnalyticsDashboardProp
     }
     return allWeeklyData;
   }, [allWeeklyData, timeRange]);
+
+  const hrZoneDefs = useMemo(
+    () => calculateHeartRateZones(maxHr, thresholdHr),
+    [maxHr, thresholdHr]
+  );
+
+  // 주차별 심박존 누적 & 80/20 폴라라이즈드 트렌드 데이터 (timeRange 연동)
+  const weeklyHrZoneAnalytics = useMemo(() => {
+    const measuredWeeks = displayedWeeklyData.filter((w) => w.zoneTotalSeconds > 0);
+    if (measuredWeeks.length === 0) return null;
+
+    // 최근 4주(측정 있는 주 기준) 합산 요약
+    const recent4Measured = measuredWeeks.slice(-4);
+    let r4LowSec = 0;
+    let r4HighSec = 0;
+    let r4Sessions = 0;
+    for (const w of recent4Measured) {
+      r4LowSec += w.zoneSeconds.z1 + w.zoneSeconds.z2;
+      r4HighSec += w.zoneSeconds.z3 + w.zoneSeconds.z4 + w.zoneSeconds.z5;
+      r4Sessions += w.zoneSessionCount;
+    }
+    const r4TotalSec = r4LowSec + r4HighSec;
+    const r4HighExactPct = r4TotalSec > 0 ? (r4HighSec / r4TotalSec) * 100 : 0;
+    const r4HighPct = r4TotalSec > 0 ? Math.round(r4HighExactPct) : 0;
+    const r4LowPct = r4TotalSec > 0 ? 100 - r4HighPct : 0;
+    const verdict = getPolarizedVerdict(r4HighExactPct);
+
+    const weekEntries = displayedWeeklyData.map((w, idx) => {
+      const hasData = w.zoneTotalSeconds > 0;
+      const highExact = hasData
+        ? ((w.zoneSeconds.z3 + w.zoneSeconds.z4 + w.zoneSeconds.z5) / w.zoneTotalSeconds) * 100
+        : 0;
+      const highPct = hasData ? Math.round(highExact) : 0;
+      const lowPct = hasData ? 100 - highPct : 0;
+      return {
+        idx,
+        week: w,
+        hasData,
+        lowPct,
+        highPct,
+        adjustedPcts: computeAdjustedZonePcts(w.zoneSeconds, w.zoneTotalSeconds),
+      };
+    });
+
+    // 측정 없는 주를 건너뛰지 않도록 연속 측정 구간으로 분리
+    const lineRuns: (typeof weekEntries)[] = [];
+    let currentRun: typeof weekEntries = [];
+    for (const entry of weekEntries) {
+      if (entry.hasData) {
+        currentRun.push(entry);
+      } else if (currentRun.length > 0) {
+        lineRuns.push(currentRun);
+        currentRun = [];
+      }
+    }
+    if (currentRun.length > 0) lineRuns.push(currentRun);
+
+    return {
+      weekEntries,
+      lineRuns,
+      recent4WeeksCount: recent4Measured.length,
+      recent4SessionsCount: r4Sessions,
+      recent4TotalSec: r4TotalSec,
+      recent4LowPct: r4LowPct,
+      recent4HighPct: r4HighPct,
+      verdict,
+    };
+  }, [displayedWeeklyData]);
 
   // 2. Training Intensity Distribution Calculation
   const intensityData = useMemo(() => {
@@ -755,10 +930,14 @@ export const TrainingAnalyticsDashboard: React.FC<TrainingAnalyticsDashboardProp
         </div>
       </div>
 
-      {/* Main Charts Grid: Left Mileage Trend, Right Intensity Distribution */}
+      {/* Main Charts Grid: Mileage Trend → Weekly HR Zone & 80/20 Polarized → Distance Intensity Distribution */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        {/* Left Chart: Weekly Mileage Trend (8 cols) */}
-        <div className="lg:col-span-7 bg-white dark:bg-stone-850 rounded-xl p-4 border border-stone-200 dark:border-stone-800 shadow-2xs flex flex-col justify-between">
+        {/* Weekly Mileage Trend */}
+        <div
+          className={`${
+            weeklyHrZoneAnalytics ? 'lg:col-span-12' : 'lg:col-span-7'
+          } bg-white dark:bg-stone-850 rounded-xl p-4 border border-stone-200 dark:border-stone-800 shadow-2xs flex flex-col justify-between`}
+        >
           <div className="flex items-center justify-between mb-2">
             <div className="flex items-center gap-2">
               <BarChart3 className="w-4 h-4 text-emerald-700 dark:text-emerald-400" />
@@ -838,8 +1017,371 @@ export const TrainingAnalyticsDashboard: React.FC<TrainingAnalyticsDashboardProp
           </div>
         </div>
 
-        {/* Right Chart: Training Intensity Distribution (5 cols) */}
-        <div className="lg:col-span-5 bg-white dark:bg-stone-850 rounded-xl p-4 border border-stone-200 dark:border-stone-800 shadow-2xs flex flex-col justify-between">
+        {/* 새 카드: 주차별 심박존 누적 & 80/20 폴라라이즈드 (존 데이터 있는 주가 1주 이상일 때만 표시) */}
+        {weeklyHrZoneAnalytics && (() => {
+          const {
+            weekEntries,
+            lineRuns,
+            recent4WeeksCount,
+            recent4SessionsCount,
+            recent4TotalSec,
+            recent4LowPct,
+            recent4HighPct,
+            verdict,
+          } = weeklyHrZoneAnalytics;
+
+          const W = 760;
+          const H = 205;
+          const pad = { top: 18, right: 24, bottom: 30, left: 42 };
+          const innerW = W - pad.left - pad.right;
+          const innerH = H - pad.top - pad.bottom;
+
+          const yToPx = (pct: number) => pad.top + ((100 - Math.max(0, Math.min(100, pct))) / 100) * innerH;
+          const xToPx = (idx: number) => {
+            if (weekEntries.length <= 1) return pad.left + innerW / 2;
+            return pad.left + (idx / (weekEntries.length - 1)) * innerW;
+          };
+
+          const yTicks = [0, 20, 40, 60, 80, 100];
+          const xLabelStep = weekEntries.length > 10 ? 2 : 1;
+          const hoveredEntry =
+            hoveredPolarizedIdx !== null && weekEntries[hoveredPolarizedIdx]?.hasData
+              ? weekEntries[hoveredPolarizedIdx]
+              : null;
+
+          return (
+            <div className="lg:col-span-12 bg-white dark:bg-stone-850 rounded-xl p-4 sm:p-5 border border-stone-200 dark:border-stone-800 shadow-2xs space-y-4">
+              {/* Header & Summary Badge */}
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2.5 border-b border-stone-200 dark:border-stone-800">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <Heart className="w-4 h-4 text-rose-700 dark:text-rose-400 shrink-0" />
+                  <h4 className="text-xs sm:text-sm font-bold text-stone-900 dark:text-white">
+                    주차별 심박존 누적 &amp; 80/20 폴라라이즈드
+                  </h4>
+                  <span
+                    className={`text-[11px] font-bold px-2 py-0.5 rounded-md border ${verdict.badgeClass}`}
+                  >
+                    {verdict.label}
+                  </span>
+                </div>
+                <span className="text-[11px] font-mono tabular-nums text-stone-500 dark:text-stone-400">
+                  TCX로 측정된 {recent4WeeksCount}주 · {recent4SessionsCount}세션 기준
+                </span>
+              </div>
+
+              {/* ④ 최근 4주(측정 있는 주 기준) 합산 요약 */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                <div className="p-3 rounded-lg bg-stone-50 dark:bg-stone-900/70 border border-stone-200/80 dark:border-stone-800">
+                  <div className="text-[11px] text-stone-500 dark:text-stone-400">
+                    최근 4주 저강도 (Z1+Z2)
+                  </div>
+                  <div className="mt-0.5 text-lg font-extrabold font-mono tabular-nums text-emerald-700 dark:text-emerald-400">
+                    {recent4LowPct}%
+                  </div>
+                </div>
+                <div className="p-3 rounded-lg bg-stone-50 dark:bg-stone-900/70 border border-stone-200/80 dark:border-stone-800">
+                  <div className="text-[11px] text-stone-500 dark:text-stone-400">
+                    최근 4주 중·고강도 (Z3~Z5)
+                  </div>
+                  <div className="mt-0.5 text-lg font-extrabold font-mono tabular-nums text-rose-700 dark:text-rose-400">
+                    {recent4HighPct}%
+                  </div>
+                </div>
+                <div className="p-3 rounded-lg bg-stone-50 dark:bg-stone-900/70 border border-stone-200/80 dark:border-stone-800 flex flex-col justify-between">
+                  <div className="text-[11px] text-stone-500 dark:text-stone-400">
+                    폴라라이즈드 판정 (합산 {formatZoneDuration(recent4TotalSec)})
+                  </div>
+                  <div className="mt-1 flex items-center gap-2">
+                    <span
+                      className={`text-xs font-bold px-2.5 py-0.5 rounded-md border ${verdict.badgeClass}`}
+                    >
+                      {verdict.label}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              {/* ① ② 주차별 100% 스택 막대 */}
+              <div className="space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                  <span className="font-semibold text-stone-700 dark:text-stone-300">
+                    주차별 심박존 100% 누적 분포
+                  </span>
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-stone-500 dark:text-stone-400">
+                    {HR_ZONE_KEYS.map((k, idx) => (
+                      <span key={k} className="inline-flex items-center gap-1">
+                        <span
+                          className="w-2 h-2 rounded-xs shrink-0"
+                          style={{ backgroundColor: hrZoneDefs[idx]?.color }}
+                        />
+                        <span className="font-mono font-semibold text-stone-700 dark:text-stone-300">
+                          Z{idx + 1}
+                        </span>
+                        <span>{HR_ZONE_SHORT_LABELS[idx]}</span>
+                      </span>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  {weekEntries.map((entry) => {
+                    const { week, hasData, lowPct, highPct, adjustedPcts } = entry;
+                    return (
+                      <div
+                        key={week.weekKey}
+                        className="grid grid-cols-12 items-center gap-2 text-xs"
+                      >
+                        <span
+                          className="col-span-2 sm:col-span-1 font-mono tabular-nums text-[11px] text-stone-600 dark:text-stone-400 whitespace-nowrap"
+                          title={week.weekLabel}
+                        >
+                          {week.shortLabel}
+                        </span>
+
+                        <div className="col-span-6 sm:col-span-8">
+                          {hasData ? (
+                            <div className="w-full h-5 rounded-md overflow-hidden flex bg-stone-200 dark:bg-stone-800">
+                              {HR_ZONE_KEYS.map((k, idx) => {
+                                const sec = week.zoneSeconds[k];
+                                const pct = adjustedPcts[idx];
+                                if (sec <= 0 || pct <= 0) return null;
+                                const exactPct = Math.round((sec / week.zoneTotalSeconds) * 100);
+                                return (
+                                  <div
+                                    key={k}
+                                    style={{
+                                      width: `${pct}%`,
+                                      backgroundColor: hrZoneDefs[idx]?.color,
+                                    }}
+                                    title={`${week.weekLabel} · Z${idx + 1} ${HR_ZONE_SHORT_LABELS[idx]}: ${formatZoneDuration(sec)} (${exactPct}%)`}
+                                    className="h-full shrink-0"
+                                  />
+                                );
+                              })}
+                            </div>
+                          ) : (
+                            <div
+                              title="이 주는 심박존(TCX) 데이터가 없습니다"
+                              className="w-full h-5 rounded-md border border-dashed border-stone-300 dark:border-stone-700 flex items-center justify-center bg-[repeating-linear-gradient(-45deg,#e7e5e4_0px,#e7e5e4_4px,#f5f5f4_4px,#f5f5f4_8px)] dark:bg-[repeating-linear-gradient(-45deg,#292524_0px,#292524_4px,#1c1917_4px,#1c1917_8px)]"
+                            >
+                              <span className="text-[10px] font-medium text-stone-500 dark:text-stone-400 px-1.5 rounded bg-white/75 dark:bg-stone-900/75">
+                                미측정
+                              </span>
+                            </div>
+                          )}
+                        </div>
+
+                        <div className="col-span-4 sm:col-span-3 text-right font-mono tabular-nums text-[10px] sm:text-[11px] whitespace-nowrap">
+                          {hasData ? (
+                            <span title={`총 측정 ${formatZoneDuration(week.zoneTotalSeconds)} (${week.zoneSessionCount}세션)`}>
+                              <span className="font-semibold text-emerald-700 dark:text-emerald-400">
+                                저 {lowPct}%
+                              </span>
+                              <span className="text-stone-300 dark:text-stone-600 mx-1">/</span>
+                              <span className="font-semibold text-rose-700 dark:text-rose-400">
+                                중고 {highPct}%
+                              </span>
+                            </span>
+                          ) : (
+                            <span
+                              className="text-stone-400 dark:text-stone-500"
+                              title="이 주는 심박존(TCX) 데이터가 없습니다"
+                            >
+                              미측정
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* ③ 80/20 폴라라이즈드 꺾은선 트렌드 */}
+              <div className="rounded-lg bg-stone-50/70 dark:bg-stone-900/60 border border-stone-200/80 dark:border-stone-800 p-3 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                  <span className="font-semibold text-stone-700 dark:text-stone-300">
+                    주차별 80/20 비율 추이
+                  </span>
+                  {hoveredEntry ? (
+                    <span className="font-mono tabular-nums text-stone-700 dark:text-stone-200">
+                      {hoveredEntry.week.weekLabel} · 저강도{' '}
+                      <strong className="text-emerald-700 dark:text-emerald-400">
+                        {hoveredEntry.lowPct}%
+                      </strong>{' '}
+                      / 중·고강도{' '}
+                      <strong className="text-rose-700 dark:text-rose-400">
+                        {hoveredEntry.highPct}%
+                      </strong>{' '}
+                      ({formatZoneDuration(hoveredEntry.week.zoneTotalSeconds)})
+                    </span>
+                  ) : (
+                    <div className="flex flex-wrap items-center gap-3 text-[10px] text-stone-500 dark:text-stone-400">
+                      <span className="inline-flex items-center gap-1">
+                        <span className="w-3 h-0.5 bg-emerald-600 inline-block" />
+                        저강도(Z1+Z2)
+                      </span>
+                      <span className="inline-flex items-center gap-1">
+                        <span className="w-3 h-0.5 bg-rose-600 inline-block" />
+                        중·고강도(Z3~Z5)
+                      </span>
+                      <span className="inline-flex items-center gap-1">
+                        <span className="w-3 border-t border-dashed border-emerald-600 inline-block" />
+                        80% 기준선
+                      </span>
+                    </div>
+                  )}
+                </div>
+
+                <svg
+                  viewBox={`0 0 ${W} ${H}`}
+                  className="w-full h-44 sm:h-52 overflow-visible"
+                  role="img"
+                  aria-label="주차별 저강도 및 중·고강도 80/20 폴라라이즈드 추이 차트"
+                >
+                  {/* Y축 격자 및 80% 기준 점선 */}
+                  {yTicks.map((tick) => {
+                    const y = yToPx(tick);
+                    const isRef80 = tick === 80;
+                    return (
+                      <g key={tick}>
+                        <line
+                          x1={pad.left}
+                          x2={W - pad.right}
+                          y1={y}
+                          y2={y}
+                          stroke={isRef80 ? '#059669' : '#d6d3d1'}
+                          strokeWidth={isRef80 ? 1.4 : 0.8}
+                          strokeDasharray={isRef80 ? '5 3' : '2 3'}
+                          strokeOpacity={isRef80 ? 0.85 : 0.65}
+                        />
+                        <text
+                          x={pad.left - 8}
+                          y={y + 3.5}
+                          textAnchor="end"
+                          fontSize="10"
+                          className="fill-stone-500 dark:fill-stone-400 font-mono"
+                        >
+                          {tick}%
+                        </text>
+                      </g>
+                    );
+                  })}
+
+                  <text
+                    x={W - pad.right - 4}
+                    y={yToPx(80) - 4}
+                    textAnchor="end"
+                    fontSize="9.5"
+                    fontWeight="600"
+                    fill="#047857"
+                  >
+                    80% 기준
+                  </text>
+
+                  {/* 연속 측정 구간별 꺾은선 (미측정 주에서는 선을 잇지 않음) */}
+                  {lineRuns.map((run, rIdx) => {
+                    if (run.length < 2) return null;
+                    const lowPts = run
+                      .map((e) => `${xToPx(e.idx).toFixed(1)},${yToPx(e.lowPct).toFixed(1)}`)
+                      .join(' ');
+                    const highPts = run
+                      .map((e) => `${xToPx(e.idx).toFixed(1)},${yToPx(e.highPct).toFixed(1)}`)
+                      .join(' ');
+                    return (
+                      <g key={`run_${rIdx}`}>
+                        <polyline
+                          fill="none"
+                          stroke="#059669"
+                          strokeWidth={2.2}
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          points={lowPts}
+                        />
+                        <polyline
+                          fill="none"
+                          stroke="#e11d48"
+                          strokeWidth={2.2}
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          points={highPts}
+                        />
+                      </g>
+                    );
+                  })}
+
+                  {/* 측정 있는 주만 점 표시 · 모든 주 X축 라벨 표시 */}
+                  {weekEntries.map((entry) => {
+                    const cx = xToPx(entry.idx);
+                    const showLabel =
+                      entry.idx === 0 ||
+                      entry.idx === weekEntries.length - 1 ||
+                      entry.idx % xLabelStep === 0;
+                    const isHov = hoveredPolarizedIdx === entry.idx;
+
+                    return (
+                      <g
+                        key={entry.week.weekKey}
+                        className={entry.hasData ? 'cursor-pointer' : undefined}
+                        onMouseEnter={() => {
+                          if (entry.hasData) setHoveredPolarizedIdx(entry.idx);
+                        }}
+                        onMouseLeave={() => setHoveredPolarizedIdx(null)}
+                      >
+                        {entry.hasData && (
+                          <>
+                            <circle
+                              cx={cx}
+                              cy={yToPx(entry.lowPct)}
+                              r={isHov ? 5.5 : 4}
+                              fill="#059669"
+                              stroke="#ffffff"
+                              strokeWidth={1.8}
+                            >
+                              <title>
+                                {`${entry.week.weekLabel} · 저강도(Z1+Z2) ${entry.lowPct}%`}
+                              </title>
+                            </circle>
+                            <circle
+                              cx={cx}
+                              cy={yToPx(entry.highPct)}
+                              r={isHov ? 5.5 : 4}
+                              fill="#e11d48"
+                              stroke="#ffffff"
+                              strokeWidth={1.8}
+                            >
+                              <title>
+                                {`${entry.week.weekLabel} · 중·고강도(Z3~Z5) ${entry.highPct}%`}
+                              </title>
+                            </circle>
+                          </>
+                        )}
+                        {showLabel && (
+                          <text
+                            x={cx}
+                            y={H - 8}
+                            textAnchor="middle"
+                            fontSize="10"
+                            className="fill-stone-500 dark:fill-stone-400 font-mono"
+                          >
+                            {entry.week.shortLabel}
+                          </text>
+                        )}
+                      </g>
+                    );
+                  })}
+                </svg>
+              </div>
+            </div>
+          );
+        })()}
+
+        {/* Right / Bottom Chart: Training Intensity Distribution (기존 거리 기준 강도 카드 유지) */}
+        <div
+          className={`${
+            weeklyHrZoneAnalytics ? 'lg:col-span-12' : 'lg:col-span-5'
+          } bg-white dark:bg-stone-850 rounded-xl p-4 border border-stone-200 dark:border-stone-800 shadow-2xs flex flex-col justify-between`}
+        >
           <div className="flex items-center justify-between mb-2">
             <div className="flex items-center gap-2">
               <PieIcon className="w-4 h-4 text-emerald-700 dark:text-emerald-400" />

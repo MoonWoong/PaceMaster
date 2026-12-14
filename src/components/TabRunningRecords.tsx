@@ -60,6 +60,7 @@ import {
 import { attachShoeRecommendationsToPlan } from '../lib/shoeRecommender';
 import { verifyRunnerSecurityKey } from '../lib/security';
 import { calculateDDay } from '../lib/marathonData';
+import { computeSessionGaps, SessionGapsResult } from '../lib/gap';
 import { TrainingShareModal } from './TrainingShareModal';
 import { TrainingIntensityRecommender } from './TrainingIntensityRecommender';
 import { TrainingShoeModal } from './TrainingShoeModal';
@@ -265,6 +266,17 @@ export const TabRunningRecords: React.FC<TabRunningRecordsProps> = ({
     }
     for (const k of Object.keys(map)) {
       map[k].totalDistance = Math.round(map[k].totalDistance * 100) / 100;
+    }
+    return map;
+  }, [trainingSessions]);
+
+  // Memoize elevation-based GAP computation once per session
+  const sessionGapsMap = useMemo(() => {
+    const map = new Map<TrainingSession, SessionGapsResult>();
+    for (const session of trainingSessions) {
+      if (session) {
+        map.set(session, computeSessionGaps(session));
+      }
     }
     return map;
   }, [trainingSessions]);
@@ -1393,6 +1405,8 @@ export const TabRunningRecords: React.FC<TabRunningRecordsProps> = ({
                           <div className="space-y-3">
                             {weekGroup.sessions.map((session, sIdx) => {
                               const isDetailOpen = expandedSessions[session.id] ?? false;
+                              const computedGaps = sessionGapsMap.get(session);
+                              const sessionGap = computedGaps?.sessionGap;
 
                               return (
                                 <div
@@ -1494,8 +1508,19 @@ export const TabRunningRecords: React.FC<TabRunningRecordsProps> = ({
                                     </div>
                                     <div>
                                       <div className="text-[10px] text-stone-500">평균 페이스</div>
-                                      <div className="text-sm sm:text-base font-extrabold text-emerald-800 dark:text-emerald-300 font-athletic">
-                                        {session.avgPace} <span className="text-[10px] font-normal text-stone-500">/km</span>
+                                      <div className="text-sm sm:text-base font-extrabold text-emerald-800 dark:text-emerald-300 font-athletic flex items-baseline flex-wrap gap-x-1.5">
+                                        <span>
+                                          {session.avgPace}{' '}
+                                          <span className="text-[10px] font-normal text-stone-500">/km</span>
+                                        </span>
+                                        {sessionGap && (
+                                          <span
+                                            className="text-[11px] font-mono font-semibold text-sky-700 dark:text-sky-400"
+                                            title="코스 고도에서 계산한 추정 GAP"
+                                          >
+                                            GAP {sessionGap}
+                                          </span>
+                                        )}
                                       </div>
                                     </div>
                                     <div>
@@ -1531,35 +1556,61 @@ export const TabRunningRecords: React.FC<TabRunningRecordsProps> = ({
                                             </tr>
                                           </thead>
                                           <tbody className="divide-y divide-stone-200 dark:divide-stone-750 font-mono">
-                                            {session.laps.map((lap, lIdx) => (
-                                              <tr
-                                                key={lIdx}
-                                                className="hover:bg-stone-50 dark:hover:bg-stone-800/50 transition-colors"
-                                              >
-                                                <td className="p-2 sm:p-2.5 font-bold text-stone-900 dark:text-white">
-                                                  Lap {lap.lap}
-                                                </td>
-                                                <td className="p-2 sm:p-2.5 text-stone-700 dark:text-stone-300">{lap.time}</td>
-                                                <td className="p-2 sm:p-2.5 text-stone-500">
-                                                  {lap.cumulativeTime}
-                                                </td>
-                                                <td className="p-2 sm:p-2.5 text-emerald-800 dark:text-emerald-400 font-bold">
-                                                  {lap.distanceKm} km
-                                                </td>
-                                                <td className="p-2 sm:p-2.5 text-emerald-700 dark:text-emerald-300">
-                                                  {lap.avgPace}
-                                                </td>
-                                                <td className="p-2 sm:p-2.5 text-stone-500 hidden sm:table-cell">
-                                                  {lap.avgGap || '-'}
-                                                </td>
-                                                <td className="p-2 sm:p-2.5 text-rose-800 dark:text-rose-300">
-                                                  {lap.avgHr} bpm
-                                                </td>
-                                                <td className="p-2 sm:p-2.5 text-rose-900 dark:text-rose-200 font-bold">
-                                                  {lap.maxHr} bpm
-                                                </td>
-                                              </tr>
-                                            ))}
+                                            {session.laps.map((lap, lIdx) => {
+                                              const savedGap =
+                                                lap.avgGap &&
+                                                lap.avgGap !== '-' &&
+                                                lap.avgGap !== "-'--\""
+                                                  ? lap.avgGap
+                                                  : undefined;
+                                              const estimatedGap = !savedGap
+                                                ? computedGaps?.lapGaps[lIdx]
+                                                : undefined;
+                                              const displayGap = savedGap || estimatedGap || '-';
+
+                                              return (
+                                                <tr
+                                                  key={lIdx}
+                                                  className="hover:bg-stone-50 dark:hover:bg-stone-800/50 transition-colors"
+                                                >
+                                                  <td className="p-2 sm:p-2.5 font-bold text-stone-900 dark:text-white">
+                                                    Lap {lap.lap}
+                                                  </td>
+                                                  <td className="p-2 sm:p-2.5 text-stone-700 dark:text-stone-300">{lap.time}</td>
+                                                  <td className="p-2 sm:p-2.5 text-stone-500">
+                                                    {lap.cumulativeTime}
+                                                  </td>
+                                                  <td className="p-2 sm:p-2.5 text-emerald-800 dark:text-emerald-400 font-bold">
+                                                    {lap.distanceKm} km
+                                                  </td>
+                                                  <td className="p-2 sm:p-2.5 text-emerald-700 dark:text-emerald-300">
+                                                    {lap.avgPace}
+                                                  </td>
+                                                  <td
+                                                    className={`p-2 sm:p-2.5 hidden sm:table-cell ${
+                                                      estimatedGap
+                                                        ? 'text-sky-700 dark:text-sky-400'
+                                                        : savedGap
+                                                          ? 'text-stone-700 dark:text-stone-300'
+                                                          : 'text-stone-500'
+                                                    }`}
+                                                    title={
+                                                      estimatedGap
+                                                        ? '코스 고도에서 계산한 추정 GAP'
+                                                        : undefined
+                                                    }
+                                                  >
+                                                    {displayGap}
+                                                  </td>
+                                                  <td className="p-2 sm:p-2.5 text-rose-800 dark:text-rose-300">
+                                                    {lap.avgHr} bpm
+                                                  </td>
+                                                  <td className="p-2 sm:p-2.5 text-rose-900 dark:text-rose-200 font-bold">
+                                                    {lap.maxHr} bpm
+                                                  </td>
+                                                </tr>
+                                              );
+                                            })}
                                           </tbody>
                                         </table>
                                       </div>
