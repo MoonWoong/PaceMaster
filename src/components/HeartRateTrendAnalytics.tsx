@@ -17,8 +17,44 @@ import {
   ArrowDownRight,
   Minus,
 } from 'lucide-react';
-import { TrainingSession } from '../types';
+import { TrainingSession, HrZoneSeconds } from '../types';
 import { calculateHeartRateZones, formatPace, parseTimeToSeconds } from '../lib/vdot';
+
+const HR_ZONE_KEYS: (keyof HrZoneSeconds)[] = ['z1', 'z2', 'z3', 'z4', 'z5'];
+const HR_ZONE_SHORT_LABELS = ['회복', '유산소', '템포', '역치', '무산소'];
+
+function formatZoneHm(totalSeconds: number): string {
+  const sec = Math.max(0, Math.round(totalSeconds));
+  if (sec === 0) return '0m';
+  if (sec < 60) return `${sec}s`;
+  const h = Math.floor(sec / 3600);
+  const m = Math.round((sec % 3600) / 60);
+  if (m === 60) return `${h + 1}h 0m`;
+  if (h > 0) return `${h}h ${m}m`;
+  return `${m}m`;
+}
+
+function getZonePercents(zones: HrZoneSeconds): number[] {
+  const secs = HR_ZONE_KEYS.map((k) => Math.max(0, zones[k] || 0));
+  const total = secs.reduce((a, b) => a + b, 0);
+  if (total <= 0) return [0, 0, 0, 0, 0];
+
+  const raw = secs.map((s, idx) => {
+    const exact = (s / total) * 100;
+    const base = Math.floor(exact);
+    return { idx, s, base, frac: exact - base };
+  });
+  let rem = 100 - raw.reduce((a, b) => a + b.base, 0);
+  [...raw]
+    .sort((a, b) => b.frac - a.frac || b.s - a.s)
+    .forEach((item) => {
+      if (rem > 0) {
+        raw[item.idx].base += 1;
+        rem -= 1;
+      }
+    });
+  return raw.map((r) => r.base);
+}
 
 interface HeartRateTrendAnalyticsProps {
   sessions: TrainingSession[];
@@ -305,6 +341,88 @@ export const HeartRateTrendAnalytics: React.FC<HeartRateTrendAnalyticsProps> = (
     if (allWeeklyHrData.length === 0) return [];
     return allWeeklyHrData.slice(-rangeWeeksCount);
   }, [allWeeklyHrData, rangeWeeksCount]);
+
+  // HR Zone distribution (TCX hrZoneSeconds sessions within active time range)
+  const hrZoneDefs = useMemo(
+    () => calculateHeartRateZones(maxHr, thresholdHr),
+    [maxHr, thresholdHr]
+  );
+
+  const hrZoneDistribution = useMemo(() => {
+    if (!sessions || sessions.length === 0 || displayedWeeks.length === 0) return null;
+
+    const activeWeekKeys = new Set(displayedWeeks.map((w) => w.weekKey));
+    const matched: {
+      id: string;
+      date: string;
+      title: string;
+      zones: HrZoneSeconds;
+      totalSec: number;
+      percents: number[];
+    }[] = [];
+
+    sessions.forEach((s) => {
+      if (!s.hrZoneSeconds) return;
+      const z = s.hrZoneSeconds;
+      const totalSec =
+        Math.max(0, z.z1 || 0) +
+        Math.max(0, z.z2 || 0) +
+        Math.max(0, z.z3 || 0) +
+        Math.max(0, z.z4 || 0) +
+        Math.max(0, z.z5 || 0);
+      if (totalSec <= 0) return;
+
+      const d = new Date(s.date);
+      if (isNaN(d.getTime())) return;
+      const day = d.getDay();
+      const diffToMonday = d.getDate() - day + (day === 0 ? -6 : 1);
+      const monday = new Date(d);
+      monday.setDate(diffToMonday);
+      const y = monday.getFullYear();
+      const m = String(monday.getMonth() + 1).padStart(2, '0');
+      const dt = String(monday.getDate()).padStart(2, '0');
+      const weekKey = `${y}-${m}-${dt}`;
+
+      if (!activeWeekKeys.has(weekKey)) return;
+
+      matched.push({
+        id: s.id,
+        date: s.date,
+        title: s.title,
+        zones: z,
+        totalSec,
+        percents: getZonePercents(z),
+      });
+    });
+
+    if (matched.length === 0) return null;
+
+    matched.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+
+    const totals: HrZoneSeconds = { z1: 0, z2: 0, z3: 0, z4: 0, z5: 0 };
+    for (const item of matched) {
+      totals.z1 += Math.max(0, item.zones.z1 || 0);
+      totals.z2 += Math.max(0, item.zones.z2 || 0);
+      totals.z3 += Math.max(0, item.zones.z3 || 0);
+      totals.z4 += Math.max(0, item.zones.z4 || 0);
+      totals.z5 += Math.max(0, item.zones.z5 || 0);
+    }
+    const grandTotalSec = totals.z1 + totals.z2 + totals.z3 + totals.z4 + totals.z5;
+    const totalPercents = getZonePercents(totals);
+    const aerobicSec = totals.z1 + totals.z2;
+    const aerobicPct = grandTotalSec > 0 ? Math.round((aerobicSec / grandTotalSec) * 100) : 0;
+    const highPct = 100 - aerobicPct;
+
+    return {
+      count: matched.length,
+      totals,
+      grandTotalSec,
+      totalPercents,
+      aerobicPct,
+      highPct,
+      recentSessions: matched.slice(0, 8),
+    };
+  }, [sessions, displayedWeeks]);
 
   // Scatter points: All individual sessions in the active range
   const scatterPoints = useMemo<SessionScatterPoint[]>(() => {
@@ -859,6 +977,163 @@ export const HeartRateTrendAnalytics: React.FC<HeartRateTrendAnalyticsProps> = (
           })}
         </div>
       </div>
+
+      {/* 심박존 체류 시간 분포 카드 (TCX hrZoneSeconds가 있는 세션이 1회 이상일 때만 표시) */}
+      {hrZoneDistribution && (
+        <div className="p-4 sm:p-5 rounded-xl bg-stone-50/80 dark:bg-stone-850 border border-stone-200 dark:border-stone-800 space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-baseline justify-between gap-1.5">
+            <h4 className="text-sm font-bold text-stone-900 dark:text-white">
+              심박존 체류 시간 분포
+            </h4>
+            <div className="flex items-center gap-2 text-xs text-stone-500 dark:text-stone-400 font-mono tabular-nums">
+              <span>TCX 데이터 {hrZoneDistribution.count}회 기준</span>
+              <span aria-hidden="true">·</span>
+              <span>총 {formatZoneHm(hrZoneDistribution.grandTotalSec)}</span>
+            </div>
+          </div>
+
+          {/* 합산 Z1~Z5 가로 스택 바 */}
+          <div className="w-full h-4 rounded-lg overflow-hidden flex bg-stone-200 dark:bg-stone-800">
+            {HR_ZONE_KEYS.map((key, idx) => {
+              const sec = hrZoneDistribution.totals[key];
+              const pct =
+                hrZoneDistribution.grandTotalSec > 0
+                  ? (sec / hrZoneDistribution.grandTotalSec) * 100
+                  : 0;
+              if (pct <= 0) return null;
+              return (
+                <div
+                  key={key}
+                  style={{
+                    width: `${pct}%`,
+                    backgroundColor: hrZoneDefs[idx]?.color,
+                  }}
+                  title={`Z${idx + 1} ${HR_ZONE_SHORT_LABELS[idx]}: ${formatZoneHm(sec)} (${hrZoneDistribution.totalPercents[idx]}%)`}
+                  className="h-full"
+                />
+              );
+            })}
+          </div>
+
+          {/* 존별 체류 시간(h m) · % */}
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+            {HR_ZONE_KEYS.map((key, idx) => {
+              const sec = hrZoneDistribution.totals[key];
+              const pct = hrZoneDistribution.totalPercents[idx];
+              const zDef = hrZoneDefs[idx];
+              return (
+                <div
+                  key={key}
+                  className="border-t border-stone-200 dark:border-stone-750 pt-2 space-y-0.5"
+                >
+                  <div className="flex items-center gap-1.5 text-xs font-semibold text-stone-800 dark:text-stone-200">
+                    <span
+                      className="w-2.5 h-2.5 rounded-xs shrink-0"
+                      style={{ backgroundColor: zDef?.color }}
+                    />
+                    <span>
+                      Z{idx + 1} {HR_ZONE_SHORT_LABELS[idx]}
+                    </span>
+                  </div>
+                  <div className="flex items-baseline gap-1.5 font-mono tabular-nums">
+                    <span className="text-sm font-bold text-stone-900 dark:text-white">
+                      {formatZoneHm(sec)}
+                    </span>
+                    <span className="text-xs text-stone-500 dark:text-stone-400">{pct}%</span>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          {/* 폴라라이즈드 80/20 요약 한 줄 */}
+          <div className="pt-2.5 border-t border-stone-200 dark:border-stone-800 flex flex-wrap items-center justify-between gap-2 text-xs text-stone-600 dark:text-stone-300">
+            <span className="font-mono tabular-nums">
+              폴라라이즈드 비율 · 저강도(Z1+Z2){' '}
+              <strong className="text-emerald-800 dark:text-emerald-400">
+                {hrZoneDistribution.aerobicPct}%
+              </strong>{' '}
+              vs 중·고강도(Z3~Z5){' '}
+              <strong className="text-rose-800 dark:text-rose-300">
+                {hrZoneDistribution.highPct}%
+              </strong>
+            </span>
+            {(() => {
+              const high = hrZoneDistribution.highPct;
+              const verdict =
+                high < 5
+                  ? {
+                      text: `저강도 위주 · 중·고강도 ${high}%`,
+                      className: 'text-blue-700 dark:text-blue-400',
+                    }
+                  : high < 15
+                    ? {
+                        text: '저강도 중심 안정 구간',
+                        className: 'text-emerald-700 dark:text-emerald-400',
+                      }
+                    : high <= 25
+                      ? {
+                          text: '80/20 균형 양호',
+                          className: 'text-emerald-700 dark:text-emerald-400',
+                        }
+                      : {
+                          text: '중·고강도 비중 과다',
+                          className: 'text-rose-700 dark:text-rose-400',
+                        };
+              return (
+                <span className={`text-[11px] font-semibold font-mono tabular-nums ${verdict.className}`}>
+                  {verdict.text}
+                </span>
+              );
+            })()}
+          </div>
+
+          {/* 세션별 최근 목록 */}
+          <div className="pt-2.5 border-t border-stone-200 dark:border-stone-800 space-y-2">
+            <div className="text-[11px] font-semibold text-stone-500 dark:text-stone-400">
+              최근 TCX 세션별 존 비율
+            </div>
+            <div className="space-y-1.5">
+              {hrZoneDistribution.recentSessions.map((item) => (
+                <div
+                  key={item.id}
+                  className="grid grid-cols-12 items-center gap-2 text-xs py-1"
+                >
+                  <span className="col-span-3 sm:col-span-2 font-mono tabular-nums text-[11px] text-stone-500 dark:text-stone-400">
+                    {item.date}
+                  </span>
+                  <span className="col-span-4 sm:col-span-4 truncate font-medium text-stone-800 dark:text-stone-200">
+                    {item.title}
+                  </span>
+                  <div className="col-span-5 sm:col-span-6 flex items-center gap-2">
+                    <div className="flex-1 h-2.5 rounded-full overflow-hidden flex bg-stone-200 dark:bg-stone-800">
+                      {HR_ZONE_KEYS.map((key, idx) => {
+                        const sec = item.zones[key] || 0;
+                        const pct = item.totalSec > 0 ? (sec / item.totalSec) * 100 : 0;
+                        if (pct <= 0) return null;
+                        return (
+                          <div
+                            key={key}
+                            style={{
+                              width: `${pct}%`,
+                              backgroundColor: hrZoneDefs[idx]?.color,
+                            }}
+                            title={`Z${idx + 1}: ${formatZoneHm(sec)} (${item.percents[idx]}%)`}
+                            className="h-full"
+                          />
+                        );
+                      })}
+                    </div>
+                    <span className="text-[11px] font-mono tabular-nums text-stone-500 dark:text-stone-400 w-12 text-right shrink-0">
+                      {formatZoneHm(item.totalSec)}
+                    </span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* 4 Summary KPI Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">

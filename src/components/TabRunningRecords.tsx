@@ -67,6 +67,10 @@ import { TrainingCalendarView } from './TrainingCalendarView';
 import { ShoeMileageAnalyticsCard } from './ShoeMileageAnalyticsCard';
 import { CsvWorkoutUploadModal } from './CsvWorkoutUploadModal';
 
+const TcxUploadModal = React.lazy(() =>
+  import('./TcxUploadModal').then((m) => ({ default: m.TcxUploadModal }))
+);
+
 interface TabRunningRecordsProps {
   records: RunningRecords;
   goals: RunningGoals;
@@ -138,6 +142,10 @@ export const TabRunningRecords: React.FC<TabRunningRecordsProps> = ({
   const [isCsvModalOpen, setIsCsvModalOpen] = useState(false);
   const [pendingCsvItems, setPendingCsvItems] = useState<Omit<TrainingSession, 'id' | 'createdAt'>[]>([]);
   const [isUploadingCsv, setIsUploadingCsv] = useState(false);
+
+  // Garmin TCX Upload Modal State
+  const [isTcxModalOpen, setIsTcxModalOpen] = useState(false);
+  const [pendingTcxFile, setPendingTcxFile] = useState<File | null>(null);
 
   // Weekly Training Plan Customization State
   const [customTrainingDays, setCustomTrainingDays] = useState<DayOfWeek[]>(
@@ -1154,6 +1162,25 @@ export const TabRunningRecords: React.FC<TabRunningRecordsProps> = ({
                 onChange={handleFileUpload}
                 className="hidden"
                 disabled={isUploadingCsv}
+              />
+            </label>
+
+            {/* Garmin TCX File Upload Input */}
+            <label className="h-10 px-3.5 text-xs font-bold text-stone-800 dark:text-stone-100 bg-white dark:bg-stone-800 hover:bg-stone-50 dark:hover:bg-stone-750 rounded-xl transition-all shadow-sm cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap border border-stone-300 dark:border-stone-700 hover:border-emerald-500 dark:hover:border-emerald-500">
+              <Activity className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" />
+              <span>Garmin TCX 업로드</span>
+              <input
+                type="file"
+                accept=".tcx"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (file) {
+                    setPendingTcxFile(file);
+                    setIsTcxModalOpen(true);
+                  }
+                  e.target.value = '';
+                }}
+                className="hidden"
               />
             </label>
 
@@ -2425,6 +2452,32 @@ export const TabRunningRecords: React.FC<TabRunningRecordsProps> = ({
             onClose={() => {
               setIsCsvModalOpen(false);
               setPendingCsvItems([]);
+            }}
+          />
+        </Suspense>
+      )}
+
+      {/* Garmin TCX Upload Modal */}
+      {isTcxModalOpen && (
+        <Suspense fallback={null}>
+          <TcxUploadModal
+            isOpen={isTcxModalOpen}
+            initialFile={pendingTcxFile}
+            shoes={shoes}
+            existingSessions={trainingSessions}
+            maxHr={records.maxHr || 190}
+            thresholdHr={records.thresholdHr || undefined}
+            onOverwrite={async (sessionId, updates) => {
+              if (onUpdateTrainingSession) {
+                await onUpdateTrainingSession(sessionId, updates);
+              }
+            }}
+            onAddNew={async (sessionData) => {
+              await onAddTrainingSession(sessionData);
+            }}
+            onClose={() => {
+              setIsTcxModalOpen(false);
+              setPendingTcxFile(null);
             }}
           />
         </Suspense>

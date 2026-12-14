@@ -93,6 +93,14 @@ export interface TrainingRouteMeta {
 
 export type TrainingWeather = 'sunny' | 'partly_cloudy' | 'cloudy' | 'rain' | 'snow';
 
+export interface HrZoneSeconds {
+  z1: number;
+  z2: number;
+  z3: number;
+  z4: number;
+  z5: number;
+}
+
 export interface TrainingSession {
   id: string;
   date: string; // YYYY-MM-DD
@@ -111,6 +119,8 @@ export interface TrainingSession {
   /** 경로 지점별 고도 (m) */
   routeElevation?: number[];
   routeMeta?: TrainingRouteMeta;
+  /** 초 단위 심박존 체류 시간, 트랙포인트 전체 배열은 저장하지 않음 */
+  hrZoneSeconds?: HrZoneSeconds;
   /** 공유 카드 헤더용 그날 날씨 (선택) */
   weather?: TrainingWeather;
   /** 공유 카드 헤더용 그날 기온 °C (선택) */

@@ -1,4 +1,18 @@
-import { TrainingSession, RunningRecords, RunningGoals, RunningShoe } from '../types';
+import {
+  TrainingSession,
+  RunningRecords,
+  RunningGoals,
+  RunningShoe,
+  HrZoneSeconds,
+} from '../types';
+
+export interface HrZonePercents {
+  z1: number;
+  z2: number;
+  z3: number;
+  z4: number;
+  z5: number;
+}
 
 export interface IntegratedWorkoutAnalysis {
   // Session specifics
@@ -9,7 +23,7 @@ export interface IntegratedWorkoutAnalysis {
   workoutDurationMin: number;
 
   // Sports Science Load & Intensity
-  trainingLoadScore: number; // TRIMP-like score (0-200)
+  trainingLoadScore: number; // TRIMP-like score (15-200)
   trainingLoadLevel: '가벼움' | '적정' | '고강도' | '극심함';
   intensityZone: string; // e.g. "Zone 2 (유산소 기초)" or "Zone 4 (젖산역치)"
   recommendedRecoveryHours: number;
@@ -33,12 +47,80 @@ export interface IntegratedWorkoutAnalysis {
   highIntensityRatioPercent: number; // High intensity (Zone 3-5)
   polarizedCompliance: string;
 
+  // Heart Rate Zone distribution (optional)
+  hrZoneSeconds?: HrZoneSeconds;
+  hrZonePercents?: HrZonePercents;
+  hrZoneSource?: 'tcx' | 'estimated';
+
   // Shoe impact
   shoeName?: string;
   shoeUpdatedMileage?: number;
 
   // Coach takeaway message
   coachTakeaway: string;
+}
+
+const ZONE_KEYS: (keyof HrZoneSeconds)[] = ['z1', 'z2', 'z3', 'z4', 'z5'];
+
+const ZONE_LOAD_WEIGHTS: Record<keyof HrZoneSeconds, number> = {
+  z1: 1.0,
+  z2: 1.6,
+  z3: 2.2,
+  z4: 2.8,
+  z5: 3.4,
+};
+
+const ZONE_LABELS: Record<keyof HrZoneSeconds, string> = {
+  z1: 'Zone 1 (회복 & 쿨다운)',
+  z2: 'Zone 2 (기초 유산소)',
+  z3: 'Zone 3 (템포 & 마라톤 페이스)',
+  z4: 'Zone 4 (젖산 역치)',
+  z5: 'Zone 5 (무산소 & VO2Max)',
+};
+
+function getTotalZoneSeconds(zones?: HrZoneSeconds): number {
+  if (!zones) return 0;
+  return (
+    Math.max(0, zones.z1 || 0) +
+    Math.max(0, zones.z2 || 0) +
+    Math.max(0, zones.z3 || 0) +
+    Math.max(0, zones.z4 || 0) +
+    Math.max(0, zones.z5 || 0)
+  );
+}
+
+function parseDurationSeconds(totalTime?: string): number {
+  const parts = (totalTime || '').split(':').map(Number);
+  if (parts.some((n) => !isFinite(n))) return 0;
+  if (parts.length === 3) {
+    return parts[0] * 3600 + parts[1] * 60 + parts[2];
+  }
+  if (parts.length === 2) {
+    return parts[0] * 60 + parts[1];
+  }
+  return 0;
+}
+
+function calculateZonePercents(zones: HrZoneSeconds, totalSec: number): HrZonePercents {
+  const raw = ZONE_KEYS.map((key) => {
+    const sec = Math.max(0, zones[key] || 0);
+    const exact = (sec / totalSec) * 100;
+    const base = Math.floor(exact);
+    return { key, sec, base, frac: exact - base };
+  });
+
+  let remainder = 100 - raw.reduce((sum, item) => sum + item.base, 0);
+  const byFrac = [...raw].sort((a, b) => b.frac - a.frac || b.sec - a.sec);
+  for (let i = 0; i < byFrac.length && remainder > 0; i++) {
+    byFrac[i].base += 1;
+    remainder -= 1;
+  }
+
+  const out: HrZonePercents = { z1: 0, z2: 0, z3: 0, z4: 0, z5: 0 };
+  for (const item of raw) {
+    out[item.key] = item.base;
+  }
+  return out;
 }
 
 /**
@@ -53,22 +135,32 @@ export function calculateIntegratedWorkoutAnalysis(
 ): IntegratedWorkoutAnalysis {
   // 1. Time & Distance
   const distance = Number(newSession.totalDistanceKm) || 0;
-  const timeParts = (newSession.totalTime || '00:00:00').split(':').map(Number);
-  let durationMinutes = 0;
-  if (timeParts.length === 3) {
-    durationMinutes = timeParts[0] * 60 + timeParts[1] + timeParts[2] / 60;
-  } else if (timeParts.length === 2) {
-    durationMinutes = timeParts[0] + timeParts[1] / 60;
-  }
+  const durationSeconds = parseDurationSeconds(newSession.totalTime || '00:00:00');
+  const durationMinutes = durationSeconds / 60;
 
-  // 2. Training Load (TRIMP approximation based on HR & Duration)
+  // 2. Training Load (HR-zone weighted if available, otherwise TRIMP approximation)
   const maxHr = records.maxHr || 190;
   const avgHr = newSession.avgHr || Math.round(maxHr * 0.75);
   const hrRatio = Math.min(1.0, Math.max(0.4, avgHr / maxHr));
 
-  // TRIMP formula: duration(min) * HR_ratio * exp(1.92 * HR_ratio)
-  const rawLoad = Math.round(durationMinutes * hrRatio * Math.exp(1.8 * hrRatio) * 0.28);
-  const trainingLoadScore = Math.max(15, rawLoad);
+  const sessionZones = newSession.hrZoneSeconds;
+  const totalZoneSeconds = getTotalZoneSeconds(sessionZones);
+  const hasZoneData = Boolean(sessionZones && totalZoneSeconds > 0);
+
+  let trainingLoadScore: number;
+  if (hasZoneData && sessionZones) {
+    // 존 체류시간 가중 합 (초 × 가중치) → 분 환산 후 기존 TRIMP 자릿수(0.48)로 스케일, 15~200 범위
+    const weightedSeconds = ZONE_KEYS.reduce(
+      (sum, key) => sum + Math.max(0, sessionZones[key] || 0) * ZONE_LOAD_WEIGHTS[key],
+      0
+    );
+    const scaledLoad = Math.round((weightedSeconds / 60) * 0.48);
+    trainingLoadScore = Math.min(200, Math.max(15, scaledLoad));
+  } else {
+    // TRIMP formula: duration(min) * HR_ratio * exp(1.8 * HR_ratio) * 0.28
+    const rawLoad = Math.round(durationMinutes * hrRatio * Math.exp(1.8 * hrRatio) * 0.28);
+    trainingLoadScore = Math.max(15, rawLoad);
+  }
 
   let trainingLoadLevel: '가벼움' | '적정' | '고강도' | '극심함' = '적정';
   if (trainingLoadScore < 45) trainingLoadLevel = '가벼움';
@@ -76,13 +168,39 @@ export function calculateIntegratedWorkoutAnalysis(
   else if (trainingLoadScore <= 140) trainingLoadLevel = '고강도';
   else trainingLoadLevel = '극심함';
 
-  // 3. Heart Rate Zone / Intensity Zone
+  // 3. Heart Rate Zone / Intensity Zone (체류가 가장 긴 존 우선, 없으면 평균심박 기반)
   let intensityZone = 'Zone 2 (유산소 지구력)';
-  if (hrRatio < 0.65) intensityZone = 'Zone 1 (회복 & 쿨다운)';
-  else if (hrRatio < 0.78) intensityZone = 'Zone 2 (기초 유산소)';
-  else if (hrRatio < 0.86) intensityZone = 'Zone 3 (템포 & 마라톤 페이스)';
-  else if (hrRatio < 0.92) intensityZone = 'Zone 4 (젖산 역치)';
-  else intensityZone = 'Zone 5 (무산소 & VO2Max)';
+  let hrZoneSeconds: HrZoneSeconds | undefined;
+  let hrZonePercents: HrZonePercents | undefined;
+  const hrZoneSource: 'tcx' | 'estimated' = hasZoneData ? 'tcx' : 'estimated';
+
+  if (hasZoneData && sessionZones) {
+    hrZoneSeconds = {
+      z1: Math.max(0, Math.round(sessionZones.z1 || 0)),
+      z2: Math.max(0, Math.round(sessionZones.z2 || 0)),
+      z3: Math.max(0, Math.round(sessionZones.z3 || 0)),
+      z4: Math.max(0, Math.round(sessionZones.z4 || 0)),
+      z5: Math.max(0, Math.round(sessionZones.z5 || 0)),
+    };
+    hrZonePercents = calculateZonePercents(hrZoneSeconds, totalZoneSeconds);
+
+    let dominantKey: keyof HrZoneSeconds = 'z2';
+    let dominantSec = -1;
+    for (const key of ZONE_KEYS) {
+      const sec = hrZoneSeconds[key];
+      if (sec > dominantSec) {
+        dominantSec = sec;
+        dominantKey = key;
+      }
+    }
+    intensityZone = ZONE_LABELS[dominantKey];
+  } else {
+    if (hrRatio < 0.65) intensityZone = ZONE_LABELS.z1;
+    else if (hrRatio < 0.78) intensityZone = ZONE_LABELS.z2;
+    else if (hrRatio < 0.86) intensityZone = ZONE_LABELS.z3;
+    else if (hrRatio < 0.92) intensityZone = ZONE_LABELS.z4;
+    else intensityZone = ZONE_LABELS.z5;
+  }
 
   // 4. Workout Type Auto-Detection or Refinement
   let workoutType = newSession.title || '일반 러닝';
@@ -192,22 +310,59 @@ export function calculateIntegratedWorkoutAnalysis(
       '체력 소모가 적은 빌드업 또는 회복 구간입니다. 점진적으로 볼륨을 늘려갈 여유가 있습니다.';
   }
 
-  // 8. 80/20 Polarized Breakdown
-  let aerobicKm = 0;
-  let highIntensityKm = 0;
-  for (const s of combinedSessions.slice(0, 20)) {
-    const isHigh =
-      (s.avgHr && s.avgHr / maxHr >= 0.82) ||
-      (s.title && (s.title.includes('인터벌') || s.title.includes('템포') || s.title.includes('대회')));
-    if (isHigh) {
-      highIntensityKm += s.totalDistanceKm || 0;
-    } else {
-      aerobicKm += s.totalDistanceKm || 0;
+  // 8. 80/20 Polarized Breakdown (최근 20세션 유지)
+  const recentSessions = combinedSessions.slice(0, 20);
+  const hasAnyRecentZoneData = recentSessions.some((s) => getTotalZoneSeconds(s.hrZoneSeconds) > 0);
+
+  let aerobicRatioPercent: number;
+  let highIntensityRatioPercent: number;
+
+  if (hasAnyRecentZoneData) {
+    let aerobicSec = 0;
+    let highIntensitySec = 0;
+    for (const s of recentSessions) {
+      const zTotal = getTotalZoneSeconds(s.hrZoneSeconds);
+      if (s.hrZoneSeconds && zTotal > 0) {
+        aerobicSec += Math.max(0, s.hrZoneSeconds.z1 || 0) + Math.max(0, s.hrZoneSeconds.z2 || 0);
+        highIntensitySec +=
+          Math.max(0, s.hrZoneSeconds.z3 || 0) +
+          Math.max(0, s.hrZoneSeconds.z4 || 0) +
+          Math.max(0, s.hrZoneSeconds.z5 || 0);
+      } else {
+        const sDurationSec =
+          parseDurationSeconds(s.totalTime) || (s.totalDistanceKm || 0) * 360;
+        const isHigh =
+          (s.avgHr && s.avgHr / maxHr >= 0.82) ||
+          (s.title &&
+            (s.title.includes('인터벌') || s.title.includes('템포') || s.title.includes('대회')));
+        if (isHigh) {
+          highIntensitySec += sDurationSec;
+        } else {
+          aerobicSec += sDurationSec;
+        }
+      }
     }
+    const totalAnalyzedSec = aerobicSec + highIntensitySec || 1;
+    aerobicRatioPercent = Math.round((aerobicSec / totalAnalyzedSec) * 100);
+    highIntensityRatioPercent = 100 - aerobicRatioPercent;
+  } else {
+    let aerobicKm = 0;
+    let highIntensityKm = 0;
+    for (const s of recentSessions) {
+      const isHigh =
+        (s.avgHr && s.avgHr / maxHr >= 0.82) ||
+        (s.title &&
+          (s.title.includes('인터벌') || s.title.includes('템포') || s.title.includes('대회')));
+      if (isHigh) {
+        highIntensityKm += s.totalDistanceKm || 0;
+      } else {
+        aerobicKm += s.totalDistanceKm || 0;
+      }
+    }
+    const totalAnalyzed = aerobicKm + highIntensityKm || 1;
+    aerobicRatioPercent = Math.round((aerobicKm / totalAnalyzed) * 100);
+    highIntensityRatioPercent = 100 - aerobicRatioPercent;
   }
-  const totalAnalyzed = aerobicKm + highIntensityKm || 1;
-  const aerobicRatioPercent = Math.round((aerobicKm / totalAnalyzed) * 100);
-  const highIntensityRatioPercent = 100 - aerobicRatioPercent;
 
   let polarizedCompliance = '엘리트 마라톤 훈련의 80/20 유산소 법칙에 매우 잘 부합합니다.';
   if (highIntensityRatioPercent > 30) {
@@ -229,7 +384,7 @@ export function calculateIntegratedWorkoutAnalysis(
   }
 
   // 10. Personalized Coach Takeaway
-  let coachTakeaway = `오늘 ${distance.toFixed(1)}km ${workoutType} 완료! 이번 주 목표의 ${weeklyProgressPercent}%를 달성했습니다. ${recoveryAdvice}`;
+  const coachTakeaway = `오늘 ${distance.toFixed(1)}km ${workoutType} 완료! 이번 주 목표의 ${weeklyProgressPercent}%를 달성했습니다. ${recoveryAdvice}`;
 
   return {
     sessionDate: newSession.date,
@@ -254,6 +409,9 @@ export function calculateIntegratedWorkoutAnalysis(
     aerobicRatioPercent,
     highIntensityRatioPercent,
     polarizedCompliance,
+    hrZoneSeconds,
+    hrZonePercents,
+    hrZoneSource,
     shoeName,
     shoeUpdatedMileage,
     coachTakeaway,

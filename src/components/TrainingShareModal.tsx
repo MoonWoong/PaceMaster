@@ -25,6 +25,7 @@ import {
 } from 'lucide-react';
 import { TrainingSession, TrainingRouteMeta, TrainingWeather } from '../types';
 import { parseGpx, resampleRoute, buildRouteMap, haversineM } from '../lib/gpx';
+import { parseTcx } from '../lib/tcx';
 import { verifyRunnerSecurityKey } from '../lib/security';
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1127,41 +1128,79 @@ export const TrainingShareModal: React.FC<TrainingShareModalProps> = ({
       const allowed = await verifyRunnerSecurityKey('GPS 코스 저장');
       if (!allowed) return;
       const text = await file.text();
-      const parsed = parseGpx(text);
-      const simplified = resampleRoute(parsed.points, parsed.elevation, 160);
-      const map = await buildRouteMap(simplified.points);
+      const isTcx =
+        file.name.toLowerCase().endsWith('.tcx') || text.includes('<TrainingCenterDatabase');
       const idMatch = /activity[_-]?(\d{5,})/i.exec(file.name);
-      const meta: TrainingRouteMeta = {
-        source: 'garmin',
-        activityId: idMatch ? idMatch[1] : undefined,
-        name: parsed.name,
-        distanceKm: Math.round(parsed.distanceKm * 100) / 100,
-        elevationGainM: parsed.elevationGainM,
-        minElevM: parsed.minElevM,
-        maxElevM: parsed.maxElevM,
-        points: simplified.points.length,
-        mapUrl: map?.dataUrl,
-        mapBBox: map?.bbox,
-        attribution: map?.attribution || '© OpenStreetMap contributors',
-        importedAt: new Date().toISOString(),
-      };
-      // Firestore는 배열 안의 배열을 저장할 수 없어 [lat, lng, lat, lng, ...] 로 평탄화
-      const flatRoute = simplified.points.flat();
-      const next = { route: flatRoute, elevation: simplified.elevation, meta };
-      setRouteData(next);
-      // GPX에 찍힌 실제 시작 시각(Asia/Seoul)도 함께 저장
-      const gpxStart = parsed.startTime;
-      if (gpxStart) setStartTime(gpxStart);
+
+      let flatRoute: number[];
+      let elevation: number[];
+      let meta: TrainingRouteMeta;
+      let fileStartTime: string | undefined;
+      let map: Awaited<ReturnType<typeof buildRouteMap>>;
+
+      if (isTcx) {
+        const parsedTcx = parseTcx(text);
+        const pairPoints: [number, number][] = [];
+        for (let i = 0; i + 1 < parsedTcx.route.length; i += 2) {
+          pairPoints.push([parsedTcx.route[i], parsedTcx.route[i + 1]]);
+        }
+        map = await buildRouteMap(pairPoints);
+        flatRoute = parsedTcx.route;
+        elevation = parsedTcx.routeElevation;
+        fileStartTime = parsedTcx.startTime;
+        meta = {
+          ...parsedTcx.routeMeta,
+          source: 'tcx',
+          activityId: idMatch ? idMatch[1] : undefined,
+          name: parsedTcx.title,
+          distanceKm: parsedTcx.totalDistanceKm,
+          mapUrl: map?.dataUrl,
+          mapBBox: map?.bbox,
+          attribution: map?.attribution || '© OpenStreetMap contributors',
+          importedAt: new Date().toISOString(),
+        };
+      } else {
+        const parsed = parseGpx(text);
+        const simplified = resampleRoute(parsed.points, parsed.elevation, 160);
+        map = await buildRouteMap(simplified.points);
+        // Firestore는 배열 안의 배열을 저장할 수 없어 [lat, lng, lat, lng, ...] 로 평탄화
+        flatRoute = simplified.points.flat();
+        elevation = simplified.elevation;
+        fileStartTime = parsed.startTime;
+        meta = {
+          source: 'garmin',
+          activityId: idMatch ? idMatch[1] : undefined,
+          name: parsed.name,
+          distanceKm: Math.round(parsed.distanceKm * 100) / 100,
+          elevationGainM: parsed.elevationGainM,
+          minElevM: parsed.minElevM,
+          maxElevM: parsed.maxElevM,
+          points: simplified.points.length,
+          mapUrl: map?.dataUrl,
+          mapBBox: map?.bbox,
+          attribution: map?.attribution || '© OpenStreetMap contributors',
+          importedAt: new Date().toISOString(),
+        };
+      }
+
+      setRouteData({ route: flatRoute, elevation, meta });
+      // GPX/TCX에 찍힌 실제 시작 시각(Asia/Seoul)도 함께 저장
+      if (fileStartTime) setStartTime(fileStartTime);
       if (onUpdateSession) {
-        await onUpdateSession(gpxStart ? { ...next, startTime: gpxStart } : next);
+        await onUpdateSession({
+          route: flatRoute,
+          routeElevation: elevation,
+          routeMeta: meta,
+          ...(fileStartTime ? { startTime: fileStartTime } : {}),
+        });
       }
       setRouteMsg(
         map
-          ? `코스와 지도를 저장했습니다.${gpxStart ? ` 시작 시각 ${gpxStart}도 함께 저장.` : ''}`
+          ? `코스와 지도를 저장했습니다.${fileStartTime ? ` 시작 시각 ${fileStartTime}도 함께 저장.` : ''}`
           : '코스를 저장했습니다. (지도 타일을 받지 못해 벡터 코스로 표시)'
       );
     } catch (err) {
-      setRouteMsg(err instanceof Error ? err.message : 'GPX 파일을 읽지 못했습니다.');
+      setRouteMsg(err instanceof Error ? err.message : 'GPX/TCX 파일을 읽지 못했습니다.');
     } finally {
       setMapLoading(false);
     }
@@ -1706,7 +1745,7 @@ export const TrainingShareModal: React.FC<TrainingShareModalProps> = ({
                   </span>
                 </label>
                 <p className="text-[11px] text-stone-500 dark:text-stone-400 mb-2">
-                  가민 커넥트에서 내보낸 .gpx 파일을 열면 카드에 코스 지도가 그려집니다.
+                  가민 커넥트에서 내보낸 .gpx 파일을 열면 카드에 코스 지도가 그려집니다. (.tcx도 가능)
                 </p>
                 <div className="flex gap-1.5">
                   <label
@@ -1718,7 +1757,7 @@ export const TrainingShareModal: React.FC<TrainingShareModalProps> = ({
                   >
                     <input
                       type="file"
-                      accept=".gpx,application/gpx+xml"
+                      accept=".gpx,.tcx,application/gpx+xml,application/xml,text/xml"
                       className="hidden"
                       onChange={(e) => {
                         const f = e.target.files?.[0];
@@ -1735,8 +1774,8 @@ export const TrainingShareModal: React.FC<TrainingShareModalProps> = ({
                       {mapLoading
                         ? '지도 생성 중…'
                         : routeData.route
-                        ? 'GPX 다시 불러오기'
-                        : 'GPX 파일 불러오기'}
+                        ? 'GPX/TCX 다시 불러오기'
+                        : 'GPX/TCX 파일 불러오기'}
                     </span>
                   </label>
                   {routeData.route && (
