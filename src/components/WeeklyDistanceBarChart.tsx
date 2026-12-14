@@ -3,9 +3,6 @@ import {
   BarChart2,
   Calendar,
   Flame,
-  TrendingUp,
-  Activity,
-  ChevronRight,
   Info,
   Clock,
   Award,
@@ -139,37 +136,6 @@ function computeRoundedZonePcts(zoneSeconds: HrZoneSeconds, totalSec: number): n
   return items.map((item) => item.base);
 }
 
-function getZoneIntensityVerdict(highPct: number): {
-  label: string;
-  badgeClass: string;
-} {
-  if (highPct < 5) {
-    return {
-      label: '저강도 위주',
-      badgeClass:
-        'bg-sky-100 dark:bg-sky-950/70 text-sky-800 dark:text-sky-300 border-sky-300 dark:border-sky-800',
-    };
-  }
-  if (highPct <= 15) {
-    return {
-      label: '저강도 중심 안정',
-      badgeClass:
-        'bg-emerald-100 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-300 border-emerald-300 dark:border-emerald-800',
-    };
-  }
-  if (highPct <= 25) {
-    return {
-      label: '80/20 균형 양호',
-      badgeClass:
-        'bg-emerald-100 dark:bg-emerald-950/70 text-emerald-900 dark:text-emerald-300 border-emerald-400 dark:border-emerald-700',
-    };
-  }
-  return {
-    label: '중·고강도 과다',
-    badgeClass:
-      'bg-rose-100 dark:bg-rose-950/70 text-rose-800 dark:text-rose-300 border-rose-300 dark:border-rose-800',
-  };
-}
 
 export const WeeklyDistanceBarChart: React.FC<WeeklyDistanceBarChartProps> = ({
   sessions,
@@ -326,40 +292,6 @@ export const WeeklyDistanceBarChart: React.FC<WeeklyDistanceBarChartProps> = ({
     };
   }, [daysData]);
 
-  // Period-wide HR zone aggregation (7일 또는 이번 주 월~일)
-  const periodZoneSummary = useMemo(() => {
-    const totals = createEmptyZoneSeconds();
-    for (const d of daysData) {
-      if (!d.hasZoneData) continue;
-      for (const key of ZONE_KEYS) {
-        totals[key] += d.zoneSeconds[key];
-      }
-    }
-    const totalSec = totals.z1 + totals.z2 + totals.z3 + totals.z4 + totals.z5;
-    const hasData = totalSec > 0;
-    const roundedPcts = computeRoundedZonePcts(totals, totalSec);
-    const adjustedPcts = computeAdjustedZonePcts(totals, totalSec);
-
-    const lowSec = totals.z1 + totals.z2;
-    const highSec = totals.z3 + totals.z4 + totals.z5;
-    const highExactPct = hasData ? (highSec / totalSec) * 100 : 0;
-    const highPct = hasData ? Math.round(highExactPct) : 0;
-    const lowPct = hasData ? 100 - highPct : 0;
-    const verdict = getZoneIntensityVerdict(highExactPct);
-
-    return {
-      totals,
-      totalSec,
-      hasData,
-      roundedPcts,
-      adjustedPcts,
-      lowSec,
-      highSec,
-      lowPct,
-      highPct,
-      verdict,
-    };
-  }, [daysData]);
 
   // Max value for chart Y-axis scale (minimum 15km to look balanced)
   const chartMaxY = Math.max(15, Math.ceil((summary.maxDayDist + 2) / 5) * 5);
@@ -848,105 +780,6 @@ export const WeeklyDistanceBarChart: React.FC<WeeklyDistanceBarChartProps> = ({
           )}
         </div>
 
-        {/* 이 기간 심박존 체류 시간 요약 블록 */}
-        <div className="mt-4 p-3.5 sm:p-4 rounded-xl bg-white/95 dark:bg-stone-850/95 border border-stone-200 dark:border-stone-700 shadow-xs space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-1.5">
-              <Heart className="w-4 h-4 text-rose-700 dark:text-rose-400 shrink-0" />
-              <h3 className="text-xs sm:text-sm font-bold text-stone-900 dark:text-white">
-                이 기간 심박존 체류 시간
-              </h3>
-            </div>
-            {periodZoneSummary.hasData && (
-              <span className="text-[11px] font-mono font-semibold text-stone-600 dark:text-stone-300 tabular-nums">
-                총 측정 {formatZoneDuration(periodZoneSummary.totalSec)}
-              </span>
-            )}
-          </div>
-
-          {periodZoneSummary.hasData ? (
-            <>
-              {/* 기간 합산 스택 바 */}
-              <div className="w-full h-3 rounded-lg overflow-hidden flex bg-stone-200 dark:bg-stone-800">
-                {ZONE_KEYS.map((k, idx) => {
-                  const sec = periodZoneSummary.totals[k];
-                  const pct = periodZoneSummary.adjustedPcts[idx];
-                  if (sec <= 0 || pct <= 0) return null;
-                  return (
-                    <div
-                      key={k}
-                      style={{
-                        width: `${pct}%`,
-                        backgroundColor: hrZones[idx]?.color,
-                      }}
-                      title={`Z${idx + 1} ${ZONE_SHORT_LABELS[idx]}: ${formatZoneDuration(sec)} (${periodZoneSummary.roundedPcts[idx]}%)`}
-                      className="h-full shrink-0"
-                    />
-                  );
-                })}
-              </div>
-
-              {/* 존별 시간·% 5열 */}
-              <div className="grid grid-cols-5 gap-1.5 sm:gap-2">
-                {ZONE_KEYS.map((k, idx) => {
-                  const sec = periodZoneSummary.totals[k];
-                  const pct = periodZoneSummary.roundedPcts[idx];
-                  return (
-                    <div
-                      key={k}
-                      className="p-2 rounded-lg bg-stone-50 dark:bg-stone-800/80 border border-stone-200/80 dark:border-stone-700/80 text-center"
-                    >
-                      <div className="flex items-center justify-center gap-1 text-[10px] sm:text-[11px] font-semibold text-stone-700 dark:text-stone-200">
-                        <span
-                          className="w-2 h-2 rounded-xs shrink-0"
-                          style={{ backgroundColor: hrZones[idx]?.color }}
-                        />
-                        <span>Z{idx + 1}</span>
-                        <span className="hidden sm:inline text-stone-500 dark:text-stone-400 font-normal">
-                          {ZONE_SHORT_LABELS[idx]}
-                        </span>
-                      </div>
-                      <div className="mt-1 text-xs sm:text-sm font-bold font-mono tabular-nums text-stone-900 dark:text-white">
-                        {formatZoneDuration(sec)}
-                      </div>
-                      <div className="text-[10px] font-mono tabular-nums text-stone-500 dark:text-stone-400">
-                        {pct}%
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-
-              {/* 저강도 vs 중·고강도 비율 및 판정 한 줄 */}
-              <div className="pt-2 border-t border-stone-200/80 dark:border-stone-750 flex flex-wrap items-center justify-between gap-2 text-xs">
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono tabular-nums text-stone-700 dark:text-stone-300">
-                  <span>
-                    저강도(Z1+Z2){' '}
-                    <strong className="text-emerald-800 dark:text-emerald-400">
-                      {periodZoneSummary.lowPct}%
-                    </strong>
-                  </span>
-                  <span className="text-stone-300 dark:text-stone-600">|</span>
-                  <span>
-                    중·고강도(Z3~Z5){' '}
-                    <strong className="text-rose-800 dark:text-rose-300">
-                      {periodZoneSummary.highPct}%
-                    </strong>
-                  </span>
-                </div>
-                <span
-                  className={`text-[11px] font-bold px-2.5 py-0.5 rounded-md border ${periodZoneSummary.verdict.badgeClass}`}
-                >
-                  {periodZoneSummary.verdict.label}
-                </span>
-              </div>
-            </>
-          ) : (
-            <p className="text-xs text-stone-500 dark:text-stone-400 py-2 text-center">
-              TCX로 기록한 세션이 아직 없습니다
-            </p>
-          )}
-        </div>
 
         {/* Empty State Banner if no distance in last 7 days */}
         {summary.totalDist === 0 && (

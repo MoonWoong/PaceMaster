@@ -5,15 +5,9 @@ import {
   Activity,
   Zap,
   ShieldCheck,
-  AlertTriangle,
   Award,
-  ChevronRight,
-  Flame,
-  Calendar,
   BarChart3,
   PieChart as PieIcon,
-  HelpCircle,
-  RefreshCw,
   Heart,
 } from 'lucide-react';
 import { HrZoneSeconds, TrainingSession } from '../types';
@@ -33,37 +27,6 @@ function formatZoneDuration(sec: number): string {
   return m > 0 ? `${h}h ${m}m` : `${h}h`;
 }
 
-function getPolarizedVerdict(highExactPct: number): {
-  label: string;
-  badgeClass: string;
-} {
-  if (highExactPct < 5) {
-    return {
-      label: '저강도 위주',
-      badgeClass:
-        'bg-sky-100 dark:bg-sky-950/70 text-sky-800 dark:text-sky-300 border-sky-300 dark:border-sky-800',
-    };
-  }
-  if (highExactPct <= 15) {
-    return {
-      label: '저강도 중심 안정',
-      badgeClass:
-        'bg-emerald-100 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-300 border-emerald-300 dark:border-emerald-800',
-    };
-  }
-  if (highExactPct <= 25) {
-    return {
-      label: '80/20 균형 양호',
-      badgeClass:
-        'bg-emerald-100 dark:bg-emerald-950/70 text-emerald-900 dark:text-emerald-300 border-emerald-400 dark:border-emerald-700',
-    };
-  }
-  return {
-    label: '중·고강도 과다',
-    badgeClass:
-      'bg-rose-100 dark:bg-rose-950/70 text-rose-800 dark:text-rose-300 border-rose-300 dark:border-rose-800',
-  };
-}
 
 function computeAdjustedZonePcts(zoneSeconds: HrZoneSeconds, totalSec: number): number[] {
   if (totalSec <= 0) return [0, 0, 0, 0, 0];
@@ -321,26 +284,15 @@ export const TrainingAnalyticsDashboard: React.FC<TrainingAnalyticsDashboardProp
     [maxHr, thresholdHr]
   );
 
-  // 주차별 심박존 누적 & 80/20 폴라라이즈드 트렌드 데이터 (timeRange 연동)
+  // 주차별 심박존 & 80/20 추이 데이터 (timeRange 연동)
   const weeklyHrZoneAnalytics = useMemo(() => {
     const measuredWeeks = displayedWeeklyData.filter((w) => w.zoneTotalSeconds > 0);
     if (measuredWeeks.length === 0) return null;
 
-    // 최근 4주(측정 있는 주 기준) 합산 요약
-    const recent4Measured = measuredWeeks.slice(-4);
-    let r4LowSec = 0;
-    let r4HighSec = 0;
-    let r4Sessions = 0;
-    for (const w of recent4Measured) {
-      r4LowSec += w.zoneSeconds.z1 + w.zoneSeconds.z2;
-      r4HighSec += w.zoneSeconds.z3 + w.zoneSeconds.z4 + w.zoneSeconds.z5;
-      r4Sessions += w.zoneSessionCount;
-    }
-    const r4TotalSec = r4LowSec + r4HighSec;
-    const r4HighExactPct = r4TotalSec > 0 ? (r4HighSec / r4TotalSec) * 100 : 0;
-    const r4HighPct = r4TotalSec > 0 ? Math.round(r4HighExactPct) : 0;
-    const r4LowPct = r4TotalSec > 0 ? 100 - r4HighPct : 0;
-    const verdict = getPolarizedVerdict(r4HighExactPct);
+    const measuredSessionsCount = measuredWeeks.reduce(
+      (sum, w) => sum + w.zoneSessionCount,
+      0
+    );
 
     const weekEntries = displayedWeeklyData.map((w, idx) => {
       const hasData = w.zoneTotalSeconds > 0;
@@ -375,12 +327,8 @@ export const TrainingAnalyticsDashboard: React.FC<TrainingAnalyticsDashboardProp
     return {
       weekEntries,
       lineRuns,
-      recent4WeeksCount: recent4Measured.length,
-      recent4SessionsCount: r4Sessions,
-      recent4TotalSec: r4TotalSec,
-      recent4LowPct: r4LowPct,
-      recent4HighPct: r4HighPct,
-      verdict,
+      measuredWeeksCount: measuredWeeks.length,
+      measuredSessionsCount,
     };
   }, [displayedWeeklyData]);
 
@@ -1017,17 +965,13 @@ export const TrainingAnalyticsDashboard: React.FC<TrainingAnalyticsDashboardProp
           </div>
         </div>
 
-        {/* 새 카드: 주차별 심박존 누적 & 80/20 폴라라이즈드 (존 데이터 있는 주가 1주 이상일 때만 표시) */}
+        {/* 주차별 심박존 & 80/20 추이 (존 데이터 있는 주가 1주 이상일 때만 표시) */}
         {weeklyHrZoneAnalytics && (() => {
           const {
             weekEntries,
             lineRuns,
-            recent4WeeksCount,
-            recent4SessionsCount,
-            recent4TotalSec,
-            recent4LowPct,
-            recent4HighPct,
-            verdict,
+            measuredWeeksCount,
+            measuredSessionsCount,
           } = weeklyHrZoneAnalytics;
 
           const W = 760;
@@ -1050,58 +994,21 @@ export const TrainingAnalyticsDashboard: React.FC<TrainingAnalyticsDashboardProp
               : null;
 
           return (
-            <div className="lg:col-span-12 bg-white dark:bg-stone-850 rounded-xl p-4 sm:p-5 border border-stone-200 dark:border-stone-800 shadow-2xs space-y-4">
-              {/* Header & Summary Badge */}
+            <div className="lg:col-span-12 bg-white dark:bg-stone-850 rounded-xl p-4 border border-stone-200 dark:border-stone-800 shadow-2xs space-y-3.5">
+              {/* Header */}
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2.5 border-b border-stone-200 dark:border-stone-800">
-                <div className="flex items-center gap-2 flex-wrap">
+                <div className="flex items-center gap-2">
                   <Heart className="w-4 h-4 text-rose-700 dark:text-rose-400 shrink-0" />
                   <h4 className="text-xs sm:text-sm font-bold text-stone-900 dark:text-white">
-                    주차별 심박존 누적 &amp; 80/20 폴라라이즈드
+                    주차별 심박존 &amp; 80/20 추이
                   </h4>
-                  <span
-                    className={`text-[11px] font-bold px-2 py-0.5 rounded-md border ${verdict.badgeClass}`}
-                  >
-                    {verdict.label}
-                  </span>
                 </div>
                 <span className="text-[11px] font-mono tabular-nums text-stone-500 dark:text-stone-400">
-                  TCX로 측정된 {recent4WeeksCount}주 · {recent4SessionsCount}세션 기준
+                  TCX로 측정된 {measuredWeeksCount}주 · {measuredSessionsCount}세션 기준
                 </span>
               </div>
 
-              {/* ④ 최근 4주(측정 있는 주 기준) 합산 요약 */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                <div className="p-3 rounded-lg bg-stone-50 dark:bg-stone-900/70 border border-stone-200/80 dark:border-stone-800">
-                  <div className="text-[11px] text-stone-500 dark:text-stone-400">
-                    최근 4주 저강도 (Z1+Z2)
-                  </div>
-                  <div className="mt-0.5 text-lg font-extrabold font-mono tabular-nums text-emerald-700 dark:text-emerald-400">
-                    {recent4LowPct}%
-                  </div>
-                </div>
-                <div className="p-3 rounded-lg bg-stone-50 dark:bg-stone-900/70 border border-stone-200/80 dark:border-stone-800">
-                  <div className="text-[11px] text-stone-500 dark:text-stone-400">
-                    최근 4주 중·고강도 (Z3~Z5)
-                  </div>
-                  <div className="mt-0.5 text-lg font-extrabold font-mono tabular-nums text-rose-700 dark:text-rose-400">
-                    {recent4HighPct}%
-                  </div>
-                </div>
-                <div className="p-3 rounded-lg bg-stone-50 dark:bg-stone-900/70 border border-stone-200/80 dark:border-stone-800 flex flex-col justify-between">
-                  <div className="text-[11px] text-stone-500 dark:text-stone-400">
-                    폴라라이즈드 판정 (합산 {formatZoneDuration(recent4TotalSec)})
-                  </div>
-                  <div className="mt-1 flex items-center gap-2">
-                    <span
-                      className={`text-xs font-bold px-2.5 py-0.5 rounded-md border ${verdict.badgeClass}`}
-                    >
-                      {verdict.label}
-                    </span>
-                  </div>
-                </div>
-              </div>
-
-              {/* ① ② 주차별 100% 스택 막대 */}
+              {/* ① 주차별 100% 스택 막대 */}
               <div className="space-y-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
                   <span className="font-semibold text-stone-700 dark:text-stone-300">
@@ -1197,8 +1104,9 @@ export const TrainingAnalyticsDashboard: React.FC<TrainingAnalyticsDashboardProp
                 </div>
               </div>
 
-              {/* ③ 80/20 폴라라이즈드 꺾은선 트렌드 */}
-              <div className="rounded-lg bg-stone-50/70 dark:bg-stone-900/60 border border-stone-200/80 dark:border-stone-800 p-3 space-y-2">
+              {/* ② 80/20 폴라라이즈드 꺾은선 트렌드 */}
+              <div className="pt-3.5 border-t border-stone-200/80 dark:border-stone-800">
+                <div className="rounded-lg bg-stone-50/70 dark:bg-stone-900/60 border border-stone-200/80 dark:border-stone-800 p-3 space-y-2">
                 <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
                   <span className="font-semibold text-stone-700 dark:text-stone-300">
                     주차별 80/20 비율 추이
@@ -1371,6 +1279,7 @@ export const TrainingAnalyticsDashboard: React.FC<TrainingAnalyticsDashboardProp
                     );
                   })}
                 </svg>
+                </div>
               </div>
             </div>
           );
