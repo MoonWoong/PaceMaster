@@ -1180,7 +1180,7 @@ export const TabRunningRecords: React.FC<TabRunningRecordsProps> = ({
             {/* Garmin TCX File Upload Input */}
             <label className="h-10 px-3.5 text-xs font-bold text-stone-800 dark:text-stone-100 bg-white dark:bg-stone-800 hover:bg-stone-50 dark:hover:bg-stone-750 rounded-xl transition-all shadow-sm cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap border border-stone-300 dark:border-stone-700 hover:border-emerald-500 dark:hover:border-emerald-500">
               <Activity className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" />
-              <span>Garmin TCX 업로드</span>
+              <span>TCX 업로드</span>
               <input
                 type="file"
                 accept=".tcx"
@@ -1289,7 +1289,7 @@ export const TabRunningRecords: React.FC<TabRunningRecordsProps> = ({
             <Activity className="w-10 h-10 text-stone-400 mx-auto mb-2" />
             <p className="text-sm text-stone-600 dark:text-stone-300">등록된 훈련 기록이 없습니다.</p>
             <p className="text-xs text-stone-500 dark:text-stone-400 mt-1">
-              가민 등에서 추출한 CSV 파일을 업로드하여 훈련 일지를 등록해보세요.
+              가민 커넥트에서 내보낸 TCX(또는 CSV) 파일을 업로드하여 훈련 일지를 등록해보세요.
             </p>
           </div>
         ) : (

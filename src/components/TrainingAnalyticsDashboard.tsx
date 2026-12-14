@@ -7,14 +7,10 @@ import {
   ShieldCheck,
   Award,
   BarChart3,
-  PieChart as PieIcon,
   Heart,
 } from 'lucide-react';
 import { HrZoneSeconds, TrainingSession } from '../types';
 import { calculateHeartRateZones, HeartRateZone } from '../lib/vdot';
-
-const HR_ZONE_KEYS: (keyof HrZoneSeconds)[] = ['z1', 'z2', 'z3', 'z4', 'z5'];
-const HR_ZONE_SHORT_LABELS = ['회복', '유산소', '템포', '역치', '최대'] as const;
 
 function formatZoneDuration(sec: number): string {
   const s = Math.max(0, Math.round(sec));
@@ -25,36 +21,6 @@ function formatZoneDuration(sec: number): string {
   const h = Math.floor(totalMin / 60);
   const m = totalMin % 60;
   return m > 0 ? `${h}h ${m}m` : `${h}h`;
-}
-
-
-function computeAdjustedZonePcts(zoneSeconds: HrZoneSeconds, totalSec: number): number[] {
-  if (totalSec <= 0) return [0, 0, 0, 0, 0];
-  const raw = HR_ZONE_KEYS.map((k) => {
-    const sec = zoneSeconds[k];
-    return sec > 0 ? (sec / totalSec) * 100 : 0;
-  });
-
-  let deficit = 0;
-  const adjusted = raw.map((pct) => {
-    if (pct > 0 && pct < 1) {
-      deficit += 1 - pct;
-      return 1;
-    }
-    return pct;
-  });
-
-  if (deficit > 0) {
-    const reducibleSum = adjusted.reduce((sum, pct) => sum + (pct > 1 ? pct - 1 : 0), 0);
-    if (reducibleSum > 0) {
-      for (let i = 0; i < adjusted.length; i++) {
-        if (adjusted[i] > 1) {
-          adjusted[i] -= deficit * ((adjusted[i] - 1) / reducibleSum);
-        }
-      }
-    }
-  }
-  return adjusted;
 }
 
 interface TrainingAnalyticsDashboardProps {
@@ -82,16 +48,17 @@ interface WeeklyDataPoint {
   zoneSessionCount: number;
 }
 
-interface IntensityZoneData {
-  zone: number;
-  name: string;
-  nameKo: string;
-  color: string;
-  distanceKm: number;
-  percentage: number;
+interface MonthlyDataPoint {
+  monthKey: string;
+  monthLabel: string;
+  shortLabel: string;
+  totalDistance: number;
   sessionCount: number;
-  purpose: string;
+  avgPaceFormatted: string;
+  momGrowthPct: number | null;
 }
+
+type MileageChartView = '4w' | '12w' | 'monthly';
 
 export const TrainingAnalyticsDashboard: React.FC<TrainingAnalyticsDashboardProps> = ({
   sessions,
@@ -100,13 +67,13 @@ export const TrainingAnalyticsDashboard: React.FC<TrainingAnalyticsDashboardProp
   isNested = false,
 }) => {
   const [timeRange, setTimeRange] = useState<'4w' | '8w' | '12w' | 'all'>('4w');
+  const [mileageView, setMileageView] = useState<MileageChartView>('4w');
   const [hoveredWeek, setHoveredWeek] = useState<WeeklyDataPoint | null>(null);
-  const [hoveredZone, setHoveredZone] = useState<IntensityZoneData | null>(null);
+  const [hoveredMonth, setHoveredMonth] = useState<MonthlyDataPoint | null>(null);
   const [hoveredPolarizedIdx, setHoveredPolarizedIdx] = useState<number | null>(null);
 
-  // SVG Refs
+  // SVG Ref
   const mileageChartRef = useRef<SVGSVGElement | null>(null);
-  const intensityChartRef = useRef<SVGSVGElement | null>(null);
 
   // 1. Group sessions by Monday-Sunday calendar weeks
   const allWeeklyData = useMemo(() => {
@@ -266,7 +233,7 @@ export const TrainingAnalyticsDashboard: React.FC<TrainingAnalyticsDashboardProp
     return result;
   }, [sessions]);
 
-  // Filter weekly data based on timeRange
+  // Filter weekly data based on timeRange (KPI cards & 80/20 chart)
   const displayedWeeklyData = useMemo(() => {
     if (allWeeklyData.length === 0) return [];
     if (timeRange === '4w') {
@@ -279,12 +246,112 @@ export const TrainingAnalyticsDashboard: React.FC<TrainingAnalyticsDashboardProp
     return allWeeklyData;
   }, [allWeeklyData, timeRange]);
 
-  const hrZoneDefs = useMemo(
-    () => calculateHeartRateZones(maxHr, thresholdHr),
-    [maxHr, thresholdHr]
-  );
+  // Independent data for the Mileage Trend card (follows card-internal 4w / 12w / monthly toggle)
+  const mileageWeeklyData = useMemo(() => {
+    if (allWeeklyData.length === 0) return [];
+    if (mileageView === '12w') {
+      return allWeeklyData.slice(-12);
+    }
+    return allWeeklyData.slice(-4);
+  }, [allWeeklyData, mileageView]);
 
-  // 주차별 심박존 & 80/20 추이 데이터 (timeRange 연동)
+  const mileageMonthlyData = useMemo<MonthlyDataPoint[]>(() => {
+    if (!sessions || sessions.length === 0) return [];
+
+    const now = new Date();
+    let maxYm = now.getFullYear() * 12 + now.getMonth();
+    const monthSessionsMap: Record<string, TrainingSession[]> = {};
+
+    sessions.forEach((s) => {
+      if (!s.date) return;
+      const m = s.date.trim().match(/^(\d{4})-(\d{2})/);
+      if (!m) return;
+      const y = parseInt(m[1], 10);
+      const mo = parseInt(m[2], 10) - 1;
+      const ym = y * 12 + mo;
+      if (ym > maxYm) maxYm = ym;
+      const key = `${m[1]}-${m[2]}`;
+      if (!monthSessionsMap[key]) monthSessionsMap[key] = [];
+      monthSessionsMap[key].push(s);
+    });
+
+    // Build 7 months so the 6 displayed months each know their previous-month MoM delta
+    const rawMonths: {
+      year: number;
+      month: number; // 1-12
+      monthKey: string;
+      totalDistance: number;
+      sessionCount: number;
+      avgPaceFormatted: string;
+    }[] = [];
+
+    for (let offset = 6; offset >= 0; offset--) {
+      const ym = maxYm - offset;
+      const year = Math.floor(ym / 12);
+      const month = (ym % 12) + 1;
+      const monthKey = `${year}-${String(month).padStart(2, '0')}`;
+      const list = monthSessionsMap[monthKey] || [];
+
+      const totalDistance =
+        Math.round(list.reduce((acc, s) => acc + (s.totalDistanceKm || 0), 0) * 10) / 10;
+
+      let totalPaceSec = 0;
+      let paceDist = 0;
+      list.forEach((s) => {
+        if (s.avgPace && s.totalDistanceKm > 0) {
+          const parts = s.avgPace.split("'");
+          const min = parseInt(parts[0], 10);
+          const sec = parseInt(parts[1]?.replace('"', '') || '0', 10);
+          if (!isNaN(min) && !isNaN(sec)) {
+            totalPaceSec += (min * 60 + sec) * s.totalDistanceKm;
+            paceDist += s.totalDistanceKm;
+          }
+        }
+      });
+
+      let avgPaceFormatted = "-'--\"";
+      if (paceDist > 0) {
+        const avgSec = Math.round(totalPaceSec / paceDist);
+        avgPaceFormatted = `${Math.floor(avgSec / 60)}'${String(avgSec % 60).padStart(2, '0')}"`;
+      }
+
+      rawMonths.push({
+        year,
+        month,
+        monthKey,
+        totalDistance,
+        sessionCount: list.length,
+        avgPaceFormatted,
+      });
+    }
+
+    const sixMonths = rawMonths.slice(1);
+    const spansYears = sixMonths.length > 1 && sixMonths[0].year !== sixMonths[sixMonths.length - 1].year;
+
+    return sixMonths.map((item, idx) => {
+      const prev = rawMonths[idx];
+      let momGrowthPct: number | null = null;
+      if (prev && prev.totalDistance > 0) {
+        momGrowthPct = Math.round(((item.totalDistance - prev.totalDistance) / prev.totalDistance) * 100);
+      }
+      const shortLabel =
+        spansYears && (idx === 0 || item.month === 1)
+          ? `${String(item.year).slice(2)}.${item.month}월`
+          : `${item.month}월`;
+
+      return {
+        monthKey: item.monthKey,
+        monthLabel: `${item.year}년 ${item.month}월`,
+        shortLabel,
+        totalDistance: item.totalDistance,
+        sessionCount: item.sessionCount,
+        avgPaceFormatted: item.avgPaceFormatted,
+        momGrowthPct,
+      };
+    });
+  }, [sessions]);
+
+  // 주차별 80/20 비율 추이 데이터 (timeRange 연동)
   const weeklyHrZoneAnalytics = useMemo(() => {
     const measuredWeeks = displayedWeeklyData.filter((w) => w.zoneTotalSeconds > 0);
     if (measuredWeeks.length === 0) return null;
@@ -307,7 +374,6 @@ export const TrainingAnalyticsDashboard: React.FC<TrainingAnalyticsDashboardProp
         hasData,
         lowPct,
         highPct,
-        adjustedPcts: computeAdjustedZonePcts(w.zoneSeconds, w.zoneTotalSeconds),
       };
     });
 
@@ -332,20 +398,11 @@ export const TrainingAnalyticsDashboard: React.FC<TrainingAnalyticsDashboardProp
     };
   }, [displayedWeeklyData]);
 
-  // 2. Training Intensity Distribution Calculation
-  const intensityData = useMemo(() => {
+  // 2. Polarized 80:20 KPI metric (Zone 1 + Zone 2 = Low, Zone 3 = Medium, Zone 4 + 5 = High)
+  const polarizedRatio = useMemo(() => {
     const hrZones: HeartRateZone[] = calculateHeartRateZones(maxHr, thresholdHr);
+    const zoneDistMap: Record<number, number> = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
 
-    // Initialize zones
-    const zoneDistMap: Record<number, { distance: number; count: number }> = {
-      1: { distance: 0, count: 0 },
-      2: { distance: 0, count: 0 },
-      3: { distance: 0, count: 0 },
-      4: { distance: 0, count: 0 },
-      5: { distance: 0, count: 0 },
-    };
-
-    // Calculate intensity across sessions in the selected range (derived from timeRange)
     const activeWeeksSet = new Set(displayedWeeklyData.map((w) => w.weekKey));
     const activeSessions = sessions.filter((s) => {
       const d = new Date(s.date);
@@ -360,98 +417,51 @@ export const TrainingAnalyticsDashboard: React.FC<TrainingAnalyticsDashboardProp
       return activeWeeksSet.has(weekKey);
     });
 
+    const matchZone = (hr: number): number => {
+      let matchedZone = 2;
+      for (const z of hrZones) {
+        if (hr >= z.minHr && hr <= z.maxHr) {
+          matchedZone = z.zone;
+          break;
+        }
+      }
+      if (hr > hrZones[4]?.maxHr) matchedZone = 5;
+      if (hr < hrZones[0]?.minHr) matchedZone = 1;
+      return matchedZone;
+    };
+
     activeSessions.forEach((s) => {
-      // If laps exist with heart rate, distribute by lap
       if (s.laps && s.laps.length > 0) {
         s.laps.forEach((lap) => {
           const hr = lap.avgHr || s.avgHr;
           const lapDist = lap.distanceKm || s.totalDistanceKm / s.laps!.length;
-
-          let matchedZone = 2; // Default Zone 2
-          for (const z of hrZones) {
-            if (hr >= z.minHr && hr <= z.maxHr) {
-              matchedZone = z.zone;
-              break;
-            }
-          }
-          if (hr > hrZones[4]?.maxHr) matchedZone = 5;
-          if (hr < hrZones[0]?.minHr) matchedZone = 1;
-
-          zoneDistMap[matchedZone].distance += lapDist;
-          zoneDistMap[matchedZone].count += 1;
+          zoneDistMap[matchZone(hr)] += lapDist;
         });
       } else {
-        // Fallback to session avgHr
-        const hr = s.avgHr;
-        let matchedZone = 2;
-        for (const z of hrZones) {
-          if (hr >= z.minHr && hr <= z.maxHr) {
-            matchedZone = z.zone;
-            break;
-          }
-        }
-        if (hr > hrZones[4]?.maxHr) matchedZone = 5;
-        if (hr < hrZones[0]?.minHr) matchedZone = 1;
-
-        zoneDistMap[matchedZone].distance += s.totalDistanceKm;
-        zoneDistMap[matchedZone].count += 1;
+        zoneDistMap[matchZone(s.avgHr)] += s.totalDistanceKm;
       }
     });
 
-    const totalDist = Object.values(zoneDistMap).reduce((acc, z) => acc + z.distance, 0);
-
-    const result: IntensityZoneData[] = hrZones.map((z) => {
-      const dist = Math.round(zoneDistMap[z.zone].distance * 10) / 10;
-      const pct = totalDist > 0 ? Math.round((dist / totalDist) * 100) : 0;
-      return {
-        zone: z.zone,
-        name: z.name,
-        nameKo: z.nameKo,
-        color: z.color,
-        distanceKm: dist,
-        percentage: pct,
-        sessionCount: zoneDistMap[z.zone].count,
-        purpose: z.purpose,
-      };
-    });
-
-    return result;
-  }, [sessions, maxHr, thresholdHr, displayedWeeklyData]);
-
-  // Total mileage in selected intensity range
-  const totalIntensityDist = useMemo(() => {
-    return Math.round(intensityData.reduce((acc, z) => acc + z.distanceKm, 0) * 10) / 10;
-  }, [intensityData]);
-
-  // Polarized 80:20 metric: Zone 1 + Zone 2 = Low, Zone 3 = Medium, Zone 4 + 5 = High
-  const polarizedRatio = useMemo(() => {
-    const lowDist = (intensityData[0]?.distanceKm || 0) + (intensityData[1]?.distanceKm || 0);
-    const medDist = intensityData[2]?.distanceKm || 0;
-    const highDist = (intensityData[3]?.distanceKm || 0) + (intensityData[4]?.distanceKm || 0);
+    const round1 = (val: number) => Math.round(val * 10) / 10;
+    const lowDist = round1(zoneDistMap[1]) + round1(zoneDistMap[2]);
+    const medDist = round1(zoneDistMap[3]);
+    const highDist = round1(zoneDistMap[4]) + round1(zoneDistMap[5]);
     const total = lowDist + medDist + highDist;
 
-    if (total === 0) return { lowPct: 80, medPct: 15, highPct: 5, score: '양호' };
+    if (total === 0) return { lowPct: 80, score: '양호' };
 
     const lowPct = Math.round((lowDist / total) * 100);
     const medPct = Math.round((medDist / total) * 100);
-    const highPct = Math.round((highDist / total) * 100);
 
     let score = '이상적 (80:20)';
-    let badgeColor = 'text-emerald-400 bg-emerald-500/10 border-emerald-500/30';
-    let feedback = '유산소 기초(Zone 1-2) 비율이 75% 이상으로 80:20 양극화 훈련 기준을 충족합니다.';
-
     if (lowPct < 65) {
       score = '고강도 과다 (부상 위험)';
-      badgeColor = 'text-rose-400 bg-rose-500/10 border-rose-500/30';
-      feedback = '중고강도 훈련 비중이 높습니다. 회복주 및 천천히 달리는 조깅(Zone 2) 거리를 늘려 부상을 예방하세요.';
     } else if (medPct > 25) {
       score = 'Zone 3(블랙홀) 주의';
-      badgeColor = 'text-amber-400 bg-amber-500/10 border-amber-500/30';
-      feedback = '어정쩡한 중간 강도(Zone 3) 달리기가 많습니다. 가벼운 날은 더 가볍게, 빠른 날은 확실히 빠르게 달리세요.';
     }
 
-    return { lowPct, medPct, highPct, score, badgeColor, feedback };
-  }, [intensityData]);
+    return { lowPct, score };
+  }, [sessions, maxHr, thresholdHr, displayedWeeklyData]);
 
   // Overall KPI metrics
   const currentWeekDistance = displayedWeeklyData[displayedWeeklyData.length - 1]?.totalDistance || 0;
@@ -459,13 +469,16 @@ export const TrainingAnalyticsDashboard: React.FC<TrainingAnalyticsDashboardProp
   const peakWeeklyDistance = Math.max(0, ...displayedWeeklyData.map((d) => d.totalDistance));
 
   // --------------------------------------------------------------------------
-  // D3 Chart 1: Mileage Trend Line & Bar Chart
+  // D3 Chart 1: Mileage Trend Bar & Moving Average Chart (independent 4w / 12w / monthly)
   // --------------------------------------------------------------------------
   useEffect(() => {
-    if (!mileageChartRef.current || displayedWeeklyData.length === 0) return;
-
     const svgEl = mileageChartRef.current;
+    if (!svgEl) return;
+
+    const isMonthly = mileageView === 'monthly';
+    const hasData = isMonthly ? mileageMonthlyData.length > 0 : mileageWeeklyData.length > 0;
     d3.select(svgEl).selectAll('*').remove();
+    if (!hasData) return;
 
     const margin = { top: 25, right: 30, bottom: 45, left: 45 };
     const width = 640;
@@ -506,14 +519,112 @@ export const TrainingAnalyticsDashboard: React.FC<TrainingAnalyticsDashboardProp
 
     const g = svg.append('g').attr('transform', `translate(${margin.left},${margin.top})`);
 
-    // Scales
+    if (isMonthly) {
+      const xScale = d3
+        .scaleBand()
+        .domain(mileageMonthlyData.map((d) => d.monthKey))
+        .range([0, innerWidth])
+        .padding(0.35);
+
+      const peakMonthly = Math.max(0, ...mileageMonthlyData.map((d) => d.totalDistance));
+      const maxDist = Math.max(peakMonthly * 1.2, 60);
+      const yScale = d3.scaleLinear().domain([0, maxDist]).range([innerHeight, 0]).nice();
+
+      // Horizontal Grid lines
+      const yAxisTicks = yScale.ticks(5);
+      g.append('g')
+        .attr('class', 'grid')
+        .selectAll('line')
+        .data(yAxisTicks)
+        .enter()
+        .append('line')
+        .attr('x1', 0)
+        .attr('x2', innerWidth)
+        .attr('y1', (d) => yScale(d))
+        .attr('y2', (d) => yScale(d))
+        .attr('stroke', 'rgba(0, 0, 0, 0.06)')
+        .attr('stroke-dasharray', '3,3');
+
+      // Monthly Bars (no 4-week moving average line in monthly view)
+      g.selectAll('.bar')
+        .data(mileageMonthlyData)
+        .enter()
+        .append('rect')
+        .attr('class', 'bar')
+        .attr('x', (d) => xScale(d.monthKey) || 0)
+        .attr('y', (d) => yScale(d.totalDistance))
+        .attr('width', xScale.bandwidth())
+        .attr('height', (d) => innerHeight - yScale(d.totalDistance))
+        .attr('fill', 'url(#mileageBarGradient)')
+        .attr('rx', 5)
+        .attr('ry', 5)
+        .attr('stroke', 'rgba(22, 163, 74, 0.5)')
+        .attr('stroke-width', 1)
+        .style('cursor', 'pointer')
+        .on('mouseenter', (event, d) => {
+          setHoveredMonth(d);
+          d3.select(event.currentTarget as any).attr('fill', '#22c55e').attr('stroke', '#16a34a');
+        })
+        .on('mouseleave', (event) => {
+          setHoveredMonth(null);
+          d3.select(event.currentTarget as any).attr('fill', 'url(#mileageBarGradient)').attr('stroke', 'rgba(22, 163, 74, 0.5)');
+        });
+
+      // Value labels above bars
+      g.selectAll('.month-val')
+        .data(mileageMonthlyData)
+        .enter()
+        .append('text')
+        .attr('x', (d) => (xScale(d.monthKey) || 0) + xScale.bandwidth() / 2)
+        .attr('y', (d) => yScale(d.totalDistance) - 6)
+        .attr('text-anchor', 'middle')
+        .attr('fill', '#57534e')
+        .attr('font-size', '10px')
+        .attr('font-weight', '600')
+        .text((d) => (d.totalDistance > 0 ? `${d.totalDistance}` : ''));
+
+      // X-Axis (Months)
+      const xAxis = d3
+        .axisBottom(xScale)
+        .tickFormat((d) => {
+          const item = mileageMonthlyData.find((m) => m.monthKey === d);
+          return item ? item.shortLabel : '';
+        });
+
+      const xAxisG = g
+        .append('g')
+        .attr('transform', `translate(0,${innerHeight})`)
+        .call(xAxis);
+
+      xAxisG.select('.domain').attr('stroke', '#e7e5e4');
+      xAxisG.selectAll('.tick line').attr('stroke', '#e7e5e4');
+      xAxisG
+        .selectAll('.tick text')
+        .attr('fill', '#78716c')
+        .attr('font-size', '11px')
+        .attr('dy', '1em');
+
+      // Y-Axis
+      const yAxis = d3.axisLeft(yScale).ticks(5).tickFormat((d) => `${d}k`);
+      const yAxisG = g.append('g').call(yAxis);
+      yAxisG.select('.domain').remove();
+      yAxisG.selectAll('.tick line').remove();
+      yAxisG.selectAll('.tick text').attr('fill', '#78716c').attr('font-size', '11px');
+      return;
+    }
+
+    // Weekly View ('4w' or '12w')
     const xScale = d3
       .scaleBand()
-      .domain(displayedWeeklyData.map((d) => d.weekKey))
+      .domain(mileageWeeklyData.map((d) => d.weekKey))
       .range([0, innerWidth])
-      .padding(0.35);
+      .padding(mileageView === '12w' ? 0.28 : 0.35);
 
-    const maxDist = Math.max(peakWeeklyDistance * 1.2, 40);
+    const chartPeak = Math.max(
+      0,
+      ...mileageWeeklyData.map((d) => Math.max(d.totalDistance, d.movingAverage))
+    );
+    const maxDist = Math.max(chartPeak * 1.2, 40);
     const yScale = d3.scaleLinear().domain([0, maxDist]).range([innerHeight, 0]).nice();
 
     // Horizontal Grid lines
@@ -533,7 +644,7 @@ export const TrainingAnalyticsDashboard: React.FC<TrainingAnalyticsDashboardProp
 
     // Bars: Weekly Mileage
     g.selectAll('.bar')
-      .data(displayedWeeklyData)
+      .data(mileageWeeklyData)
       .enter()
       .append('rect')
       .attr('class', 'bar')
@@ -565,7 +676,7 @@ export const TrainingAnalyticsDashboard: React.FC<TrainingAnalyticsDashboardProp
       .curve(d3.curveMonotoneX);
 
     g.append('path')
-      .datum(displayedWeeklyData)
+      .datum(mileageWeeklyData)
       .attr('fill', 'url(#mileageAreaGradient)')
       .attr('d', areaGen);
 
@@ -577,7 +688,7 @@ export const TrainingAnalyticsDashboard: React.FC<TrainingAnalyticsDashboardProp
       .curve(d3.curveMonotoneX);
 
     g.append('path')
-      .datum(displayedWeeklyData)
+      .datum(mileageWeeklyData)
       .attr('fill', 'none')
       .attr('stroke', '#881337')
       .attr('stroke-width', 2.5)
@@ -585,22 +696,26 @@ export const TrainingAnalyticsDashboard: React.FC<TrainingAnalyticsDashboardProp
 
     // Dots on trend line
     g.selectAll('.dot')
-      .data(displayedWeeklyData)
+      .data(mileageWeeklyData)
       .enter()
       .append('circle')
       .attr('class', 'dot')
       .attr('cx', (d) => (xScale(d.weekKey) || 0) + xScale.bandwidth() / 2)
       .attr('cy', (d) => yScale(d.movingAverage))
-      .attr('r', 3.5)
+      .attr('r', mileageView === '12w' ? 3 : 3.5)
       .attr('fill', '#881337')
       .attr('stroke', '#ffffff')
       .attr('stroke-width', 2);
 
-    // X-Axis (Dates)
+    // X-Axis (Dates — compress labels on 12-week view to prevent overlap)
+    const compressLabels = mileageWeeklyData.length > 8;
     const xAxis = d3
       .axisBottom(xScale)
-      .tickFormat((d) => {
-        const item = displayedWeeklyData.find((w) => w.weekKey === d);
+      .tickFormat((d, idx) => {
+        if (compressLabels && idx !== 0 && idx !== mileageWeeklyData.length - 1 && idx % 2 !== 0) {
+          return '';
+        }
+        const item = mileageWeeklyData.find((w) => w.weekKey === d);
         return item ? item.shortLabel : '';
       });
 
@@ -614,7 +729,7 @@ export const TrainingAnalyticsDashboard: React.FC<TrainingAnalyticsDashboardProp
     xAxisG
       .selectAll('.tick text')
       .attr('fill', '#78716c')
-      .attr('font-size', '11px')
+      .attr('font-size', compressLabels ? '10px' : '11px')
       .attr('dy', '1em');
 
     // Y-Axis (Distance km)
@@ -624,135 +739,7 @@ export const TrainingAnalyticsDashboard: React.FC<TrainingAnalyticsDashboardProp
     yAxisG.selectAll('.tick line').remove();
     yAxisG.selectAll('.tick text').attr('fill', '#78716c').attr('font-size', '11px');
 
-  }, [displayedWeeklyData, peakWeeklyDistance]);
-
-  // --------------------------------------------------------------------------
-  // D3 Chart 2: Training Intensity Donut Chart
-  // --------------------------------------------------------------------------
-  useEffect(() => {
-    if (!intensityChartRef.current) return;
-
-    const svgEl = intensityChartRef.current;
-    d3.select(svgEl).selectAll('*').remove();
-
-    const width = 280;
-    const height = 280;
-    const radius = Math.min(width, height) / 2 - 15;
-    const innerRadius = radius * 0.65; // Donut thickness
-
-    const svg = d3
-      .select(svgEl)
-      .attr('viewBox', `0 0 ${width} ${height}`)
-      .attr('width', '100%')
-      .attr('height', '100%')
-      .append('g')
-      .attr('transform', `translate(${width / 2},${height / 2})`);
-
-    // Filter out 0 distance zones if all have 0, show default dummy pie
-    const validData = intensityData.some((z) => z.distanceKm > 0)
-      ? intensityData.filter((z) => z.distanceKm > 0)
-      : intensityData;
-
-    const pie = d3
-      .pie<IntensityZoneData>()
-      .value((d) => (d.distanceKm > 0 ? d.distanceKm : 1))
-      .sort(null)
-      .padAngle(0.03);
-
-    const arc = d3
-      .arc<d3.PieArcDatum<IntensityZoneData>>()
-      .innerRadius(innerRadius)
-      .outerRadius(radius)
-      .cornerRadius(5);
-
-    const arcHover = d3
-      .arc<d3.PieArcDatum<IntensityZoneData>>()
-      .innerRadius(innerRadius - 3)
-      .outerRadius(radius + 7)
-      .cornerRadius(6);
-
-    const slices = svg
-      .selectAll('.slice')
-      .data(pie(validData))
-      .enter()
-      .append('g')
-      .attr('class', 'slice');
-
-    slices
-      .append('path')
-      .attr('d', arc)
-      .attr('fill', (d) => d.data.color)
-      .attr('stroke', '#ffffff')
-      .attr('stroke-width', 2)
-      .style('cursor', 'pointer')
-      .on('mouseenter', (event, d) => {
-        setHoveredZone(d.data);
-        d3.select(event.currentTarget as any)
-          .transition()
-          .duration(150)
-          .attr('d', arcHover as any)
-          .attr('filter', 'brightness(1.15)');
-      })
-      .on('mouseleave', (event) => {
-        setHoveredZone(null);
-        d3.select(event.currentTarget as any)
-          .transition()
-          .duration(150)
-          .attr('d', arc as any)
-          .attr('filter', 'none');
-      });
-
-    // Center Text: Donut Summary
-    const centerG = svg.append('g').attr('text-anchor', 'middle');
-
-    if (hoveredZone) {
-      centerG
-        .append('text')
-        .attr('y', -12)
-        .attr('fill', hoveredZone.color)
-        .attr('font-size', '14px')
-        .attr('font-weight', 'bold')
-        .text(`Zone ${hoveredZone.zone}`);
-
-      centerG
-        .append('text')
-        .attr('y', 14)
-        .attr('fill', '#1c1917')
-        .attr('font-size', '20px')
-        .attr('font-weight', '900')
-        .text(`${hoveredZone.percentage}%`);
-
-      centerG
-        .append('text')
-        .attr('y', 32)
-        .attr('fill', '#78716c')
-        .attr('font-size', '11px')
-        .text(`${hoveredZone.distanceKm} km`);
-    } else {
-      centerG
-        .append('text')
-        .attr('y', -14)
-        .attr('fill', '#16a34a')
-        .attr('font-size', '12px')
-        .attr('font-weight', 'bold')
-        .text('유산소 기초 (Z1+Z2)');
-
-      centerG
-        .append('text')
-        .attr('y', 14)
-        .attr('fill', '#1c1917')
-        .attr('font-size', '24px')
-        .attr('font-weight', '900')
-        .text(`${polarizedRatio.lowPct}%`);
-
-      centerG
-        .append('text')
-        .attr('y', 34)
-        .attr('fill', '#78716c')
-        .attr('font-size', '11px')
-        .text('저강도 비율');
-    }
-  }, [intensityData, hoveredZone, polarizedRatio]);
+  }, [mileageView, mileageWeeklyData, mileageMonthlyData]);
 
   return (
     <section className={isNested ? "w-full text-stone-800 dark:text-stone-100 space-y-6" : "glass-panel rounded-2xl p-4 sm:p-6 border border-emerald-600/20 dark:border-stone-800 shadow-sm bg-white/95 dark:bg-stone-900/95 text-stone-800 dark:text-stone-100 space-y-6"}>
@@ -878,48 +865,77 @@ export const TrainingAnalyticsDashboard: React.FC<TrainingAnalyticsDashboardProp
         </div>
       </div>
 
-      {/* Main Charts Grid: Mileage Trend → Weekly HR Zone & 80/20 Polarized → Distance Intensity Distribution */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+      {/* Main Charts Stack: Mileage Trend → Weekly 80/20 Polarized Trend */}
+      <div className="space-y-5">
         {/* Weekly Mileage Trend */}
-        <div
-          className={`${
-            weeklyHrZoneAnalytics ? 'lg:col-span-12' : 'lg:col-span-7'
-          } bg-white dark:bg-stone-850 rounded-xl p-4 border border-stone-200 dark:border-stone-800 shadow-2xs flex flex-col justify-between`}
-        >
-          <div className="flex items-center justify-between mb-2">
+        <div className="bg-white dark:bg-stone-850 rounded-xl p-4 border border-stone-200 dark:border-stone-800 shadow-2xs flex flex-col justify-between">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-2">
             <div className="flex items-center gap-2">
               <BarChart3 className="w-4 h-4 text-emerald-700 dark:text-emerald-400" />
               <h4 className="text-xs sm:text-sm font-bold text-stone-900 dark:text-white">
                 주간 마일리지 추세 (Weekly Mileage Trend)
               </h4>
             </div>
-            <div className="flex items-center gap-3 text-[11px]">
-              <div className="flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-sm bg-emerald-600" />
-                <span className="text-stone-600 dark:text-stone-400 font-medium">주간 거리(km)</span>
+            <div className="flex flex-wrap items-center gap-3">
+              {/* Card-local 4주 / 12주 / 월간 toggle (independent of outer timeRange) */}
+              <div className="inline-flex items-center gap-0.5 bg-stone-100 dark:bg-stone-800 p-0.5 rounded-lg border border-stone-200 dark:border-stone-700">
+                {(
+                  [
+                    { id: '4w', label: '4주' },
+                    { id: '12w', label: '12주' },
+                    { id: 'monthly', label: '월간' },
+                  ] as const
+                ).map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => {
+                      setMileageView(opt.id);
+                      setHoveredWeek(null);
+                      setHoveredMonth(null);
+                    }}
+                    className={`px-2.5 py-1 text-[11px] font-semibold rounded-md transition-all cursor-pointer ${
+                      mileageView === opt.id
+                        ? 'bg-emerald-600 text-white font-bold shadow-2xs'
+                        : 'text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
               </div>
-              <div className="flex items-center gap-1.5">
-                <span className="w-3 h-0.5 bg-rose-900 dark:bg-rose-400" />
-                <span className="text-stone-600 dark:text-stone-400 font-medium">4주 이동평균</span>
+              <div className="flex items-center gap-3 text-[11px]">
+                <div className="flex items-center gap-1.5">
+                  <span className="w-2.5 h-2.5 rounded-sm bg-emerald-600" />
+                  <span className="text-stone-600 dark:text-stone-400 font-medium">
+                    {mileageView === 'monthly' ? '월간 거리(km)' : '주간 거리(km)'}
+                  </span>
+                </div>
+                {mileageView !== 'monthly' && (
+                  <div className="flex items-center gap-1.5">
+                    <span className="w-3 h-0.5 bg-rose-900 dark:bg-rose-400" />
+                    <span className="text-stone-600 dark:text-stone-400 font-medium">4주 이동평균</span>
+                  </div>
+                )}
               </div>
             </div>
           </div>
 
           {/* D3 Render Area */}
           <div className="relative w-full aspect-[16/8] min-h-[220px]">
-            {displayedWeeklyData.length === 0 ? (
+            {(mileageView === 'monthly' ? mileageMonthlyData.length === 0 : mileageWeeklyData.length === 0) ? (
               <div className="absolute inset-0 flex flex-col items-center justify-center text-center p-4">
                 <p className="text-xs text-stone-500 dark:text-stone-400">등록된 훈련 세션 데이터가 없습니다.</p>
                 <p className="text-[11px] text-stone-400 dark:text-stone-500 mt-1">
-                  가민 CSV 파일을 업로드하면 주간 마일리지 추세가 자동으로 분석 및 시각화됩니다.
+                  TCX 파일을 업로드하면 마일리지 추세가 자동으로 분석 및 시각화됩니다.
                 </p>
               </div>
             ) : (
               <svg ref={mileageChartRef} className="w-full h-full overflow-visible" />
             )}
 
-            {/* Hover Tooltip Overlay */}
-            {hoveredWeek && (
+            {/* Hover Tooltip Overlay (Weekly) */}
+            {mileageView !== 'monthly' && hoveredWeek && (
               <div className="absolute top-2 right-2 bg-white/95 dark:bg-stone-900/95 backdrop-blur-md p-2.5 rounded-xl border border-emerald-400 dark:border-emerald-600 shadow-xl text-xs space-y-1 pointer-events-none animate-fadeIn z-10 min-w-[170px] text-stone-800 dark:text-stone-100">
                 <div className="font-bold text-emerald-900 dark:text-emerald-300 border-b border-stone-200 dark:border-stone-800 pb-1 flex justify-between">
                   <span>{hoveredWeek.weekLabel}</span>
@@ -955,6 +971,38 @@ export const TrainingAnalyticsDashboard: React.FC<TrainingAnalyticsDashboardProp
                 )}
               </div>
             )}
+
+            {/* Hover Tooltip Overlay (Monthly) */}
+            {mileageView === 'monthly' && hoveredMonth && (
+              <div className="absolute top-2 right-2 bg-white/95 dark:bg-stone-900/95 backdrop-blur-md p-2.5 rounded-xl border border-emerald-400 dark:border-emerald-600 shadow-xl text-xs space-y-1 pointer-events-none animate-fadeIn z-10 min-w-[170px] text-stone-800 dark:text-stone-100">
+                <div className="font-bold text-emerald-900 dark:text-emerald-300 border-b border-stone-200 dark:border-stone-800 pb-1 flex justify-between">
+                  <span>{hoveredMonth.monthLabel}</span>
+                  <span>{hoveredMonth.sessionCount}회</span>
+                </div>
+                <div className="flex justify-between text-stone-700 dark:text-stone-300">
+                  <span>월간 총 주행거리:</span>
+                  <strong className="text-stone-900 dark:text-white font-athletic">{hoveredMonth.totalDistance} km</strong>
+                </div>
+                <div className="flex justify-between text-stone-700 dark:text-stone-300">
+                  <span>평균 페이스:</span>
+                  <strong className="text-emerald-800 dark:text-emerald-300">{hoveredMonth.avgPaceFormatted}/km</strong>
+                </div>
+                {hoveredMonth.momGrowthPct !== null && (
+                  <div className="flex justify-between pt-0.5 border-t border-stone-200 dark:border-stone-800 text-[11px]">
+                    <span className="text-stone-500 dark:text-stone-400">전월 대비 증감:</span>
+                    <strong
+                      className={
+                        hoveredMonth.momGrowthPct >= 0
+                          ? 'text-emerald-700 dark:text-emerald-400'
+                          : 'text-stone-600 dark:text-stone-400'
+                      }
+                    >
+                      {hoveredMonth.momGrowthPct > 0 ? `+${hoveredMonth.momGrowthPct}%` : `${hoveredMonth.momGrowthPct}%`}
+                    </strong>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
 
           <div className="mt-2 pt-2 border-t border-stone-200 dark:border-stone-800 flex items-center justify-between text-[11px] text-stone-600 dark:text-stone-400">
@@ -965,7 +1013,7 @@ export const TrainingAnalyticsDashboard: React.FC<TrainingAnalyticsDashboardProp
           </div>
         </div>
 
-        {/* 주차별 심박존 & 80/20 추이 (존 데이터 있는 주가 1주 이상일 때만 표시) */}
+        {/* 주차별 80/20 비율 추이 (존 데이터 있는 주가 1주 이상일 때만 표시) */}
         {weeklyHrZoneAnalytics && (() => {
           const {
             weekEntries,
@@ -994,13 +1042,13 @@ export const TrainingAnalyticsDashboard: React.FC<TrainingAnalyticsDashboardProp
               : null;
 
           return (
-            <div className="lg:col-span-12 bg-white dark:bg-stone-850 rounded-xl p-4 border border-stone-200 dark:border-stone-800 shadow-2xs space-y-3.5">
+            <div className="bg-white dark:bg-stone-850 rounded-xl p-4 border border-stone-200 dark:border-stone-800 shadow-2xs space-y-3">
               {/* Header */}
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2.5 border-b border-stone-200 dark:border-stone-800">
                 <div className="flex items-center gap-2">
                   <Heart className="w-4 h-4 text-rose-700 dark:text-rose-400 shrink-0" />
                   <h4 className="text-xs sm:text-sm font-bold text-stone-900 dark:text-white">
-                    주차별 심박존 &amp; 80/20 추이
+                    주차별 80/20 비율 추이
                   </h4>
                 </div>
                 <span className="text-[11px] font-mono tabular-nums text-stone-500 dark:text-stone-400">
@@ -1008,109 +1056,9 @@ export const TrainingAnalyticsDashboard: React.FC<TrainingAnalyticsDashboardProp
                 </span>
               </div>
 
-              {/* ① 주차별 100% 스택 막대 */}
-              <div className="space-y-2.5">
-                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
-                  <span className="font-semibold text-stone-700 dark:text-stone-300">
-                    주차별 심박존 100% 누적 분포
-                  </span>
-                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-stone-500 dark:text-stone-400">
-                    {HR_ZONE_KEYS.map((k, idx) => (
-                      <span key={k} className="inline-flex items-center gap-1">
-                        <span
-                          className="w-2 h-2 rounded-xs shrink-0"
-                          style={{ backgroundColor: hrZoneDefs[idx]?.color }}
-                        />
-                        <span className="font-mono font-semibold text-stone-700 dark:text-stone-300">
-                          Z{idx + 1}
-                        </span>
-                        <span>{HR_ZONE_SHORT_LABELS[idx]}</span>
-                      </span>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="space-y-1.5">
-                  {weekEntries.map((entry) => {
-                    const { week, hasData, lowPct, highPct, adjustedPcts } = entry;
-                    return (
-                      <div
-                        key={week.weekKey}
-                        className="grid grid-cols-12 items-center gap-2 text-xs"
-                      >
-                        <span
-                          className="col-span-2 sm:col-span-1 font-mono tabular-nums text-[11px] text-stone-600 dark:text-stone-400 whitespace-nowrap"
-                          title={week.weekLabel}
-                        >
-                          {week.shortLabel}
-                        </span>
-
-                        <div className="col-span-6 sm:col-span-8">
-                          {hasData ? (
-                            <div className="w-full h-5 rounded-md overflow-hidden flex bg-stone-200 dark:bg-stone-800">
-                              {HR_ZONE_KEYS.map((k, idx) => {
-                                const sec = week.zoneSeconds[k];
-                                const pct = adjustedPcts[idx];
-                                if (sec <= 0 || pct <= 0) return null;
-                                const exactPct = Math.round((sec / week.zoneTotalSeconds) * 100);
-                                return (
-                                  <div
-                                    key={k}
-                                    style={{
-                                      width: `${pct}%`,
-                                      backgroundColor: hrZoneDefs[idx]?.color,
-                                    }}
-                                    title={`${week.weekLabel} · Z${idx + 1} ${HR_ZONE_SHORT_LABELS[idx]}: ${formatZoneDuration(sec)} (${exactPct}%)`}
-                                    className="h-full shrink-0"
-                                  />
-                                );
-                              })}
-                            </div>
-                          ) : (
-                            <div
-                              title="이 주는 심박존(TCX) 데이터가 없습니다"
-                              className="w-full h-5 rounded-md border border-dashed border-stone-300 dark:border-stone-700 flex items-center justify-center bg-[repeating-linear-gradient(-45deg,#e7e5e4_0px,#e7e5e4_4px,#f5f5f4_4px,#f5f5f4_8px)] dark:bg-[repeating-linear-gradient(-45deg,#292524_0px,#292524_4px,#1c1917_4px,#1c1917_8px)]"
-                            >
-                              <span className="text-[10px] font-medium text-stone-500 dark:text-stone-400 px-1.5 rounded bg-white/75 dark:bg-stone-900/75">
-                                미측정
-                              </span>
-                            </div>
-                          )}
-                        </div>
-
-                        <div className="col-span-4 sm:col-span-3 text-right font-mono tabular-nums text-[10px] sm:text-[11px] whitespace-nowrap">
-                          {hasData ? (
-                            <span title={`총 측정 ${formatZoneDuration(week.zoneTotalSeconds)} (${week.zoneSessionCount}세션)`}>
-                              <span className="font-semibold text-emerald-700 dark:text-emerald-400">
-                                저 {lowPct}%
-                              </span>
-                              <span className="text-stone-300 dark:text-stone-600 mx-1">/</span>
-                              <span className="font-semibold text-rose-700 dark:text-rose-400">
-                                중고 {highPct}%
-                              </span>
-                            </span>
-                          ) : (
-                            <span
-                              className="text-stone-400 dark:text-stone-500"
-                              title="이 주는 심박존(TCX) 데이터가 없습니다"
-                            >
-                              미측정
-                            </span>
-                          )}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* ② 80/20 폴라라이즈드 꺾은선 트렌드 */}
-              <div className="pt-3.5 border-t border-stone-200/80 dark:border-stone-800">
-                <div className="rounded-lg bg-stone-50/70 dark:bg-stone-900/60 border border-stone-200/80 dark:border-stone-800 p-3 space-y-2">
-                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
-                  <span className="font-semibold text-stone-700 dark:text-stone-300">
-                    주차별 80/20 비율 추이
-                  </span>
+              {/* 80/20 폴라라이즈드 꺾은선 트렌드 */}
+              <div className="rounded-lg bg-stone-50/70 dark:bg-stone-900/60 border border-stone-200/80 dark:border-stone-800 p-3 space-y-2">
+                <div className="flex flex-wrap items-center justify-end gap-2 text-[11px] min-h-[18px]">
                   {hoveredEntry ? (
                     <span className="font-mono tabular-nums text-stone-700 dark:text-stone-200">
                       {hoveredEntry.week.weekLabel} · 저강도{' '}
@@ -1279,95 +1227,10 @@ export const TrainingAnalyticsDashboard: React.FC<TrainingAnalyticsDashboardProp
                     );
                   })}
                 </svg>
-                </div>
               </div>
             </div>
           );
         })()}
-
-        {/* Right / Bottom Chart: Training Intensity Distribution (기존 거리 기준 강도 카드 유지) */}
-        <div
-          className={`${
-            weeklyHrZoneAnalytics ? 'lg:col-span-12' : 'lg:col-span-5'
-          } bg-white dark:bg-stone-850 rounded-xl p-4 border border-stone-200 dark:border-stone-800 shadow-2xs flex flex-col justify-between`}
-        >
-          <div className="flex items-center justify-between mb-2">
-            <div className="flex items-center gap-2">
-              <PieIcon className="w-4 h-4 text-emerald-700 dark:text-emerald-400" />
-              <h4 className="text-xs sm:text-sm font-bold text-stone-900 dark:text-white flex items-center gap-1.5">
-                <span>심박존 훈련강도 분포</span>
-              </h4>
-            </div>
-            <span className="text-[11px] px-2 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950/60 text-emerald-900 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800 font-semibold">
-              폴라라이즈드
-            </span>
-          </div>
-
-          <div className="text-[11px] text-stone-600 dark:text-stone-400 mb-2 flex items-center justify-between pb-1 border-b border-stone-200 dark:border-stone-800">
-            <span>
-              {timeRange === '4w'
-                ? '최근 4주간'
-                : timeRange === '8w'
-                ? '최근 8주간'
-                : timeRange === '12w'
-                ? '최근 12주간'
-                : '전체 기간'}{' '}
-              누적 훈련 거리: <strong className="text-emerald-800 dark:text-emerald-300 font-bold">{totalIntensityDist} km</strong>
-            </span>
-          </div>
-
-          {/* D3 Donut Chart & Legend */}
-          <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-center my-auto">
-            {/* Donut SVG (5 cols) */}
-            <div className="sm:col-span-6 flex items-center justify-center relative min-h-[190px]">
-              <svg ref={intensityChartRef} className="w-[190px] h-[190px] overflow-visible" />
-            </div>
-
-            {/* Intensity Zones Breakdown Legend (7 cols) */}
-            <div className="sm:col-span-6 space-y-1.5 text-xs">
-              {intensityData.map((z) => (
-                <div
-                  key={z.zone}
-                  onMouseEnter={() => setHoveredZone(z)}
-                  onMouseLeave={() => setHoveredZone(null)}
-                  className={`p-1.5 rounded-lg border transition-all cursor-pointer flex items-center justify-between ${
-                    hoveredZone?.zone === z.zone
-                      ? 'bg-emerald-50 dark:bg-emerald-950/70 border-emerald-500 scale-[1.02] shadow-2xs'
-                      : 'bg-stone-50 dark:bg-stone-900 border-stone-200 dark:border-stone-800 hover:border-emerald-300 dark:hover:border-emerald-700'
-                  }`}
-                >
-                  <div className="flex items-center gap-2">
-                    <span
-                      className="w-2.5 h-2.5 rounded-full flex-shrink-0"
-                      style={{ backgroundColor: z.color }}
-                    />
-                    <div className="leading-tight">
-                      <div className="font-bold text-stone-900 dark:text-white text-[11px]">
-                        Z{z.zone} {z.nameKo.split(' ')[0]}
-                      </div>
-                      <div className="text-[9px] text-stone-500 dark:text-stone-400">{z.name}</div>
-                    </div>
-                  </div>
-                  <div className="text-right">
-                    <span className="font-extrabold text-stone-900 dark:text-white font-athletic text-xs">
-                      {z.percentage}%
-                    </span>
-                    <div className="text-[9px] text-stone-500 dark:text-stone-400 font-mono">{z.distanceKm}km</div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {/* Polarized Coaching Feedback Footer */}
-          <div className="mt-3 p-2.5 rounded-xl bg-stone-50 dark:bg-stone-900 border border-stone-200 dark:border-stone-800 text-xs flex items-start gap-2 shadow-2xs">
-            <ShieldCheck className="w-4 h-4 text-emerald-700 dark:text-emerald-400 flex-shrink-0 mt-0.5" />
-            <div className="text-[11px] leading-relaxed">
-              <span className="font-bold text-stone-900 dark:text-white">코칭 평가: </span>
-              <span className="text-stone-700 dark:text-stone-300">{polarizedRatio.feedback}</span>
-            </div>
-          </div>
-        </div>
       </div>
     </section>
   );

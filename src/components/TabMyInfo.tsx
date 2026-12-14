@@ -611,12 +611,29 @@ export const TabMyInfo: React.FC<TabMyInfoProps> = ({
 
   // Analyzed Shoes with wear rate and status
   const analyzedShoes = useMemo(() => {
+    const todayLocal = new Date();
+    todayLocal.setHours(0, 0, 0, 0);
+    const todayMs = todayLocal.getTime();
+
     return shoes.map((shoe) => {
       const maxMil = shoe.maxMileage && shoe.maxMileage > 0 ? shoe.maxMileage : (shoe.category === '레이싱' ? 300 : 600);
       const mileage = Math.round((shoe.mileage || 0) * 10) / 10;
       const wearPct = Math.round((mileage / maxMil) * 100);
       const remainingKm = Math.round((maxMil - mileage) * 10) / 10;
       const sessionStat = shoeSessionStats[shoe.id];
+
+      let daysSinceWorn: number | null = null;
+      if (sessionStat?.lastWornDate) {
+        const m = sessionStat.lastWornDate.trim().match(/^(\d{4})-(\d{2})-(\d{2})/);
+        if (m) {
+          const wornLocal = new Date(parseInt(m[1], 10), parseInt(m[2], 10) - 1, parseInt(m[3], 10));
+          wornLocal.setHours(0, 0, 0, 0);
+          const diffDays = Math.floor((todayMs - wornLocal.getTime()) / (24 * 60 * 60 * 1000));
+          if (Number.isFinite(diffDays) && diffDays >= 0) {
+            daysSinceWorn = diffDays;
+          }
+        }
+      }
 
       let status: 'optimal' | 'warning' | 'near_limit' | 'overdue';
       let statusLabel: string;
@@ -658,6 +675,7 @@ export const TabMyInfo: React.FC<TabMyInfoProps> = ({
         sessionCount: sessionStat?.count || 0,
         lastWornDate: sessionStat?.lastWornDate,
         lastSessionTitle: sessionStat?.lastSessionTitle,
+        daysSinceWorn,
       };
     });
   }, [shoes, shoeSessionStats]);
@@ -1231,11 +1249,26 @@ export const TabMyInfo: React.FC<TabMyInfoProps> = ({
                   }`}
                 >
                   <div className="space-y-2.5">
-                    {/* Shoe Product Photo Thumbnail */}
-                    <ShoePhotoThumb
-                      imageUrl={shoe.imageUrl}
-                      alt={`${shoe.brand} ${shoe.name}`}
-                    />
+                    {/* Shoe Product Photo Thumbnail + Unworn Rotation Corner Badge */}
+                    <div className="relative">
+                      <ShoePhotoThumb
+                        imageUrl={shoe.imageUrl}
+                        alt={`${shoe.brand} ${shoe.name}`}
+                      />
+                      {shoe.daysSinceWorn !== null && shoe.daysSinceWorn >= 30 && (
+                        <span
+                          className={`absolute top-2 right-2 z-10 text-[10px] px-2 py-0.5 rounded-md border shadow-2xs backdrop-blur-xs whitespace-nowrap ${
+                            shoe.daysSinceWorn >= 60
+                              ? 'bg-amber-500/95 text-white border-amber-600 font-bold'
+                              : 'bg-amber-50/95 dark:bg-amber-950/90 text-amber-800 dark:text-amber-300 border-amber-300/80 dark:border-amber-700 font-semibold'
+                          }`}
+                        >
+                          {shoe.daysSinceWorn >= 60
+                            ? `${shoe.daysSinceWorn}일 미착용 · 로테이션 권장`
+                            : `${shoe.daysSinceWorn}일 미착용`}
+                        </span>
+                      )}
+                    </div>
 
                     {/* Header: Category & Brand & Status Badge & Actions */}
                     <div className="flex items-start justify-between gap-2">

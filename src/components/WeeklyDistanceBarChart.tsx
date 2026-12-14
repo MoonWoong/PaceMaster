@@ -3,7 +3,6 @@ import {
   BarChart2,
   Calendar,
   Flame,
-  Info,
   Clock,
   Award,
   Sparkles,
@@ -326,7 +325,7 @@ export const WeeklyDistanceBarChart: React.FC<WeeklyDistanceBarChartProps> = ({
               </h2>
             </div>
             <p className="text-xs text-stone-600 dark:text-stone-300">
-              잔디밭과 트랙 위에서 달린 7일간의 총 러닝 거리를 일별 막대 그래프와 함께 집계합니다.
+              최근 7일 일별 거리와 심박존
             </p>
           </div>
         </div>
@@ -435,12 +434,8 @@ export const WeeklyDistanceBarChart: React.FC<WeeklyDistanceBarChartProps> = ({
       {/* Main Bar Chart Section */}
       <div className="p-4 sm:p-5 rounded-2xl bg-emerald-50/40 dark:bg-stone-950/40 border border-emerald-600/15 dark:border-stone-800 relative z-10">
         {/* Scale reference info */}
-        <div className="flex items-center justify-between text-[11px] text-stone-500 dark:text-stone-400 mb-4 pb-2 border-b border-emerald-600/15 dark:border-stone-800">
-          <span className="flex items-center gap-1.5">
-            <Info className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" />
-            <span>막대를 마우스로 올리거나 터치하면 일자별 세부 훈련 세션이 표시됩니다.</span>
-          </span>
-          <span className="font-mono text-stone-500 dark:text-stone-400 hidden sm:inline">
+        <div className="flex items-center justify-end text-[11px] text-stone-500 dark:text-stone-400 mb-3 pb-2 border-b border-emerald-600/15 dark:border-stone-800">
+          <span className="font-mono text-stone-500 dark:text-stone-400">
             최대 기준 눈금: {chartMaxY}km
           </span>
         </div>
@@ -477,13 +472,13 @@ export const WeeklyDistanceBarChart: React.FC<WeeklyDistanceBarChartProps> = ({
                   onMouseLeave={() => setHoveredDay(null)}
                   onClick={() => setSelectedDayDateStr(d.dateStr)}
                 >
-                  {/* Distance text on top of bar */}
-                  <div
-                    className={`mb-1.5 text-center transition-all ${
-                      isActive ? 'scale-110 -translate-y-1' : ''
-                    }`}
-                  >
-                    {hasRun ? (
+                  {/* Distance text on top of bar (only when run exists) */}
+                  {hasRun && (
+                    <div
+                      className={`mb-1.5 text-center transition-all ${
+                        isActive ? 'scale-110 -translate-y-1' : ''
+                      }`}
+                    >
                       <span
                         className={`inline-block px-1 sm:px-2 py-0.5 rounded-md border text-[10px] sm:text-xs font-black font-athletic shadow-2xs transition-all ${
                           isActive
@@ -494,20 +489,10 @@ export const WeeklyDistanceBarChart: React.FC<WeeklyDistanceBarChartProps> = ({
                         {d.totalDistanceKm.toFixed(1)}
                         <span className="text-[9px] font-normal hidden sm:inline ml-0.5">k</span>
                       </span>
-                    ) : (
-                      <span
-                        className={`text-[10px] sm:text-[11px] font-medium transition-all ${
-                          isActive
-                            ? 'text-emerald-700 dark:text-emerald-400 font-bold'
-                            : 'text-stone-400 dark:text-stone-500'
-                        }`}
-                      >
-                        휴식
-                      </span>
-                    )}
-                  </div>
+                    </div>
+                  )}
 
-                  {/* Vertical Bar Graphic */}
+                  {/* Vertical Bar Graphic (rest days show only '휴식' label without empty bar box) */}
                   <div className="w-full max-w-[48px] flex items-end justify-center h-full max-h-[140px] sm:max-h-[160px]">
                     {hasRun && d.hasZoneData ? (
                       (() => {
@@ -556,27 +541,27 @@ export const WeeklyDistanceBarChart: React.FC<WeeklyDistanceBarChartProps> = ({
                           </div>
                         );
                       })()
-                    ) : (
+                    ) : hasRun ? (
                       <div
-                        style={{ height: `${hasRun ? heightPct : 6}%` }}
+                        style={{ height: `${heightPct}%` }}
                         className={`w-full rounded-t-xl transition-all duration-300 ease-out relative ${
-                          hasRun
-                            ? d.isToday
-                              ? 'bg-gradient-to-t from-[#881337] via-[#16a34a] to-[#22c55e] shadow-md border-t-2 border-emerald-400'
-                              : 'bg-gradient-to-t from-[#881337] via-[#15803d] to-[#4ade80] hover:from-[#991b1b] hover:via-[#16a34a] hover:to-[#86efac] shadow-sm'
-                            : 'bg-stone-200/60 dark:bg-stone-800/60 border border-dashed border-stone-300 dark:border-stone-700'
+                          d.isToday
+                            ? 'bg-gradient-to-t from-[#881337] via-[#16a34a] to-[#22c55e] shadow-md border-t-2 border-emerald-400'
+                            : 'bg-gradient-to-t from-[#881337] via-[#15803d] to-[#4ade80] hover:from-[#991b1b] hover:via-[#16a34a] hover:to-[#86efac] shadow-sm'
                         } ${isActive ? 'ring-2 ring-emerald-500 scale-[1.04]' : isHovered ? 'ring-1 ring-emerald-400/60' : ''}`}
                       >
                         {/* Top highlight cap */}
-                        {hasRun && (
-                          <div className="absolute top-0 inset-x-0 h-1.5 rounded-t-xl bg-white/40" />
-                        )}
+                        <div className="absolute top-0 inset-x-0 h-1.5 rounded-t-xl bg-white/40" />
                       </div>
+                    ) : (
+                      <span className="pb-1.5 text-[10px] sm:text-[11px] font-medium text-stone-400 dark:text-stone-500">
+                        휴식
+                      </span>
                     )}
                   </div>
 
                   {/* Day of week & Date label below bar */}
-                  <div className="mt-2 text-center">
+                  <div className="mt-2 min-h-[44px] flex flex-col items-center justify-start text-center">
                     <div
                       className={`text-xs sm:text-sm font-bold leading-tight ${
                         d.isToday
@@ -775,7 +760,7 @@ export const WeeklyDistanceBarChart: React.FC<WeeklyDistanceBarChartProps> = ({
             </>
           ) : (
             <div className="text-xs text-stone-400 py-4 text-center">
-              막대를 마우스로 올리거나 클릭하면 일자별 세부 훈련 세션이 여기에 표시됩니다.
+              날짜를 선택하면 세부 기록이 표시됩니다.
             </div>
           )}
         </div>
@@ -787,7 +772,7 @@ export const WeeklyDistanceBarChart: React.FC<WeeklyDistanceBarChartProps> = ({
             <div className="flex items-center gap-2 text-amber-900 dark:text-amber-300">
               <Sparkles className="w-4 h-4 text-amber-700 dark:text-amber-400 shrink-0" />
               <span>
-                최근 7일간 등록된 러닝 기록이 없습니다. 가민 CSV 파일을 등록하여 그래프를 확인해보세요!
+                최근 7일간 등록된 러닝 기록이 없습니다. TCX 파일을 업로드해 그래프를 확인해보세요!
               </span>
             </div>
             {onNavigateToRecords && (

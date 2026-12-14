@@ -1,28 +1,19 @@
-import React, { useMemo } from 'react';
-import {
-  RunningGoals,
-  RunningRecords,
-  TrainingSession,
-  WeeklyPlanDay,
-  WeeklyPlanSettings,
-  RegisteredRace,
-} from '../types';
+import React, { useMemo, useState } from 'react';
+import { Pencil, Check, X } from 'lucide-react';
+import { ComprehensiveTrainingPlan, TrainingSession } from '../types';
 import {
   calculateRollingAcwr,
   formatLocalDateStr,
-  generateWeeklyTrainingPlan,
   getWeekMondayDate,
-  DayOfWeek,
 } from '../lib/trainingPlanGenerator';
-import { estimateBestVDOT, parseTimeToSeconds } from '../lib/vdot';
+import { computeHrDriftPoints, computeRecentEfAverage } from '../lib/hrDrift';
+import { getWeekPlannedKm, resolveCurrentPlanWeek } from '../lib/weeklyTarget';
+import { verifyRunnerSecurityKey } from '../lib/security';
 
 interface DashboardKpiGridProps {
   sessions: TrainingSession[];
-  records: RunningRecords;
-  goals: RunningGoals;
-  races: RegisteredRace[];
-  weeklyPlan: WeeklyPlanDay[];
-  weeklyPlanSettings?: WeeklyPlanSettings;
+  comprehensivePlan: ComprehensiveTrainingPlan | null;
+  onUpdateCurrentWeekTargetKm: (newTargetKm: number) => Promise<void>;
 }
 
 interface AcwrStatusMeta {
@@ -73,116 +64,47 @@ function getAcwrStatusMeta(acwr: number, chronicLoadKm: number): AcwrStatusMeta 
   };
 }
 
-function formatCompactRecord(timeStr?: string): string {
-  if (!timeStr) return '';
-  const clean = timeStr.trim();
-  if (!clean) return '';
-  if (clean.startsWith('00:')) return clean.slice(3);
-  return clean;
+function getDriftSummaryStatus(pct: number): {
+  label: '양호' | '보통' | '주의';
+  textClass: string;
+  note: string;
+} {
+  if (pct <= 5) {
+    return {
+      label: '양호',
+      textClass: 'text-emerald-700 dark:text-emerald-400',
+      note: '유산소 효율 안정',
+    };
+  }
+  if (pct <= 10) {
+    return {
+      label: '보통',
+      textClass: 'text-amber-700 dark:text-amber-400',
+      note: '후반 심박 상승 주의',
+    };
+  }
+  return {
+    label: '주의',
+    textClass: 'text-rose-700 dark:text-rose-400',
+    note: '피로·수분·페이스 점검',
+  };
+}
+
+function formatDriftPct(pct: number): string {
+  const fixed = pct.toFixed(1);
+  return pct > 0 ? `+${fixed}%` : `${fixed}%`;
 }
 
 export const DashboardKpiGrid: React.FC<DashboardKpiGridProps> = ({
   sessions,
-  records,
-  goals,
-  races,
-  weeklyPlan,
-  weeklyPlanSettings,
+  comprehensivePlan,
+  onUpdateCurrentWeekTargetKm,
 }) => {
-  // 1. 최근 7일 거리 (WeeklyDistanceBarChart의 rolling7 기준과 일치)
-  const rolling7Metrics = useMemo(() => {
-    const now = new Date();
-    let refDate = now;
-    if (sessions && sessions.length > 0) {
-      const timestamps = sessions
-        .map((s) => new Date(s.date).getTime())
-        .filter((t) => !isNaN(t));
-      if (timestamps.length > 0) {
-        const maxTime = Math.max(...timestamps);
-        if (maxTime > now.getTime()) {
-          refDate = new Date(maxTime);
-        }
-      }
-    }
+  const [isEditingTarget, setIsEditingTarget] = useState(false);
+  const [draftTargetKm, setDraftTargetKm] = useState('');
+  const [isSavingTarget, setIsSavingTarget] = useState(false);
 
-    const endLocal = new Date(refDate.getFullYear(), refDate.getMonth(), refDate.getDate());
-    const startLocal = new Date(endLocal.getFullYear(), endLocal.getMonth(), endLocal.getDate() - 6);
-    const startKey = formatLocalDateStr(startLocal);
-    const endKey = formatLocalDateStr(endLocal);
-
-    let totalKm = 0;
-    let sessionCount = 0;
-    const activeDaySet = new Set<string>();
-
-    for (const s of sessions || []) {
-      if (!s.date) continue;
-      const key = s.date.trim().substring(0, 10);
-      if (key >= startKey && key <= endKey) {
-        totalKm += Number(s.totalDistanceKm) || 0;
-        sessionCount += 1;
-        if ((Number(s.totalDistanceKm) || 0) > 0) {
-          activeDaySet.add(key);
-        }
-      }
-    }
-
-    const formatMD = (d: Date) =>
-      `${String(d.getMonth() + 1).padStart(2, '0')}.${String(d.getDate()).padStart(2, '0')}`;
-
-    return {
-      totalKm: Math.round(totalKm * 10) / 10,
-      sessionCount,
-      activeDays: activeDaySet.size,
-      avgPerRunKm: sessionCount > 0 ? Math.round((totalKm / sessionCount) * 10) / 10 : 0,
-      rangeLabel: `${formatMD(startLocal)} ~ ${formatMD(endLocal)}`,
-    };
-  }, [sessions]);
-
-  // 2. VDOT & 주요 PB 요약
-  const pbMetrics = useMemo(() => {
-    const best = estimateBestVDOT(records || {});
-
-    const entries: { key: string; label: string; raw: string; display: string; seconds: number }[] = [
-      { key: '5K', label: '5K', raw: records?.pb5k || '', display: formatCompactRecord(records?.pb5k), seconds: parseTimeToSeconds(records?.pb5k || '') },
-      { key: '10K', label: '10K', raw: records?.pb10k || '', display: formatCompactRecord(records?.pb10k), seconds: parseTimeToSeconds(records?.pb10k || '') },
-      { key: '하프', label: '하프', raw: records?.pbHalf || '', display: formatCompactRecord(records?.pbHalf), seconds: parseTimeToSeconds(records?.pbHalf || '') },
-      { key: '풀코스', label: '풀', raw: records?.pbFull || '', display: formatCompactRecord(records?.pbFull), seconds: parseTimeToSeconds(records?.pbFull || '') },
-    ].filter((item) => item.seconds > 0 && item.display);
-
-    const primaryEntry =
-      entries.find((e) => e.key === best.bestDistance) ||
-      entries.find((e) => e.key === '풀코스') ||
-      entries.find((e) => e.key === '하프') ||
-      entries.find((e) => e.key === '10K') ||
-      entries[0] ||
-      null;
-
-    const secondaryEntries = entries.filter((e) => e.key !== primaryEntry?.key);
-
-    return {
-      vdot: best.vdot,
-      bestDistance: best.bestDistance,
-      primaryEntry,
-      secondaryEntries,
-    };
-  }, [records]);
-
-  // 3. ACWR / 컨디션 (어제 기준 롤링 윈도우 단일 소스 재사용)
-  const acwrMetrics = useMemo(() => {
-    const rolling = calculateRollingAcwr(sessions || []);
-    const status = getAcwrStatusMeta(rolling.acwr, rolling.chronicLoadKm);
-    const gaugePct =
-      rolling.chronicLoadKm > 0
-        ? Math.min(100, Math.max(4, Math.round((rolling.acwr / 1.8) * 100)))
-        : 0;
-    return {
-      rolling,
-      status,
-      gaugePct,
-    };
-  }, [sessions]);
-
-  // 4. 주간 달성률 (이번 주 월~일 누적 km / 주간 계획 목표 km)
+  // 1. 주간 달성률 (플랜 탭 주간 계획을 단일 소스로 사용)
   const weeklyProgress = useMemo(() => {
     const now = new Date();
     const monday = getWeekMondayDate(now);
@@ -190,42 +112,30 @@ export const DashboardKpiGrid: React.FC<DashboardKpiGridProps> = ({
     const mondayKey = formatLocalDateStr(monday);
     const sundayKey = formatLocalDateStr(sunday);
 
+    const resolvedWeek = resolveCurrentPlanWeek(comprehensivePlan);
+    const planWeek = resolvedWeek?.week || null;
+
+    // 주간 계획과 동일한 날짜 범위(월~일) 기준 누적 기록 집계
+    const rangeStart = planWeek && mondayKey >= planWeek.startDateStr && mondayKey <= planWeek.endDateStr
+      ? planWeek.startDateStr
+      : mondayKey;
+    const rangeEnd = planWeek && mondayKey >= planWeek.startDateStr && mondayKey <= planWeek.endDateStr
+      ? planWeek.endDateStr
+      : sundayKey;
+
     let loggedKm = 0;
     let thisWeekSessions = 0;
     for (const s of sessions || []) {
       if (!s.date) continue;
       const key = s.date.trim().substring(0, 10);
-      if (key >= mondayKey && key <= sundayKey) {
+      if (key >= rangeStart && key <= rangeEnd) {
         loggedKm += Number(s.totalDistanceKm) || 0;
         thisWeekSessions += 1;
       }
     }
 
-    // 주간 목표 거리: 저장된 주간 계획표 합계 우선, 없으면 단일 생성기 결과 합계 사용 (읽기 전용)
-    let targetKm = 0;
-    if (weeklyPlan && weeklyPlan.length > 0) {
-      targetKm = weeklyPlan.reduce((sum, day) => sum + (Number(day.distanceKm) || 0), 0);
-    }
-
-    if (targetKm <= 0) {
-      const effectiveCourse = weeklyPlanSettings?.targetRaceCourse || '풀코스';
-      const generated = generateWeeklyTrainingPlan(pbMetrics.vdot || 45, effectiveCourse, {
-        trainingDays:
-          weeklyPlanSettings?.trainingDays && weeklyPlanSettings.trainingDays.length > 0
-            ? (weeklyPlanSettings.trainingDays as DayOfWeek[])
-            : ['화요일', '목요일', '토요일', '일요일'],
-        speedDay: (weeklyPlanSettings?.speedDay as DayOfWeek | '없음') || '화요일',
-        speedWorkoutType: weeklyPlanSettings?.speedWorkoutType || '인터벌',
-        longRunDay: (weeklyPlanSettings?.longRunDay as DayOfWeek | '없음') || '일요일',
-        trainingSessions: sessions,
-        races,
-        goals,
-      });
-      targetKm = generated.reduce((sum, day) => sum + (Number(day.distanceKm) || 0), 0);
-    }
-
+    const roundedTarget = getWeekPlannedKm(planWeek);
     const roundedLogged = Math.round(loggedKm * 10) / 10;
-    const roundedTarget = Math.round(targetKm * 10) / 10;
     const pct = roundedTarget > 0 ? Math.round((roundedLogged / roundedTarget) * 100) : 0;
     const remainingKm = Math.max(0, Math.round((roundedTarget - roundedLogged) * 10) / 10);
 
@@ -241,70 +151,206 @@ export const DashboardKpiGrid: React.FC<DashboardKpiGridProps> = ({
       thisWeekSessions,
       weekRangeLabel: `${formatMD(monday)} ~ ${formatMD(sunday)}`,
     };
-  }, [sessions, weeklyPlan, weeklyPlanSettings, pbMetrics.vdot, races, goals]);
+  }, [sessions, comprehensivePlan]);
+
+  const handleStartEditTarget = () => {
+    setDraftTargetKm(String(weeklyProgress.targetKm));
+    setIsEditingTarget(true);
+  };
+
+  const handleCancelEditTarget = () => {
+    setIsEditingTarget(false);
+    setDraftTargetKm('');
+  };
+
+  const handleSaveTarget = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const parsed = parseFloat(draftTargetKm);
+    if (!Number.isFinite(parsed) || parsed < 0 || parsed > 500) {
+      return;
+    }
+    const ok = await verifyRunnerSecurityKey('이번 주 목표 거리 수정');
+    if (!ok) return;
+
+    setIsSavingTarget(true);
+    try {
+      await onUpdateCurrentWeekTargetKm(Math.round(parsed * 10) / 10);
+      setIsEditingTarget(false);
+    } finally {
+      setIsSavingTarget(false);
+    }
+  };
+
+  // 2. ACWR / 컨디션 (어제 기준 롤링 윈도우 단일 소스 재사용)
+  const acwrMetrics = useMemo(() => {
+    const rolling = calculateRollingAcwr(sessions || []);
+    const status = getAcwrStatusMeta(rolling.acwr, rolling.chronicLoadKm);
+    const gaugePct =
+      rolling.chronicLoadKm > 0
+        ? Math.min(100, Math.max(4, Math.round((rolling.acwr / 1.8) * 100)))
+        : 0;
+    return {
+      rolling,
+      status,
+      gaugePct,
+    };
+  }, [sessions]);
+
+  // 3. 월간 누적 거리 (이번 달 총 거리 + 세션 수 + 전월 동일 기간 대비 ±%)
+  const monthlyMetrics = useMemo(() => {
+    const now = new Date();
+    const year = now.getFullYear();
+    const month = now.getMonth();
+    const todayDay = now.getDate();
+
+    const curStartKey = formatLocalDateStr(new Date(year, month, 1));
+    const curEndKey = formatLocalDateStr(new Date(year, month + 1, 0));
+
+    const prevMonthDate = new Date(year, month - 1, 1);
+    const prevYear = prevMonthDate.getFullYear();
+    const prevMonth = prevMonthDate.getMonth();
+    const prevMonthLastDay = new Date(year, month, 0).getDate();
+    const prevSameDay = Math.min(todayDay, prevMonthLastDay);
+    const prevStartKey = formatLocalDateStr(new Date(prevYear, prevMonth, 1));
+    const prevEndKey = formatLocalDateStr(new Date(prevYear, prevMonth, prevSameDay));
+
+    let curKm = 0;
+    let curSessions = 0;
+    let prevKm = 0;
+
+    for (const s of sessions || []) {
+      if (!s.date) continue;
+      const key = s.date.trim().substring(0, 10);
+      const dist = Number(s.totalDistanceKm) || 0;
+      if (key >= curStartKey && key <= curEndKey) {
+        curKm += dist;
+        curSessions += 1;
+      } else if (key >= prevStartKey && key <= prevEndKey) {
+        prevKm += dist;
+      }
+    }
+
+    const roundedCur = Math.round(curKm * 10) / 10;
+    const roundedPrev = Math.round(prevKm * 10) / 10;
+    const momPct =
+      roundedPrev > 0 ? Math.round(((roundedCur - roundedPrev) / roundedPrev) * 100) : null;
+
+    return {
+      monthLabel: `${year}.${String(month + 1).padStart(2, '0')}월`,
+      totalKm: roundedCur,
+      sessionCount: curSessions,
+      momPct,
+    };
+  }, [sessions]);
+
+  // 4. 심박 드리프트 · EF (기존 hrDrift / EF 계산 재사용)
+  const driftEfMetrics = useMemo(() => {
+    const driftPoints = computeHrDriftPoints(sessions || [], 16);
+    const efResult = computeRecentEfAverage(sessions || [], 16);
+
+    const avgDriftPct =
+      driftPoints.length > 0
+        ? Math.round(
+            (driftPoints.reduce((sum, p) => sum + p.decouplingPct, 0) / driftPoints.length) * 10
+          ) / 10
+        : null;
+
+    const status = avgDriftPct !== null ? getDriftSummaryStatus(avgDriftPct) : null;
+
+    return {
+      avgDriftPct,
+      driftCount: driftPoints.length,
+      avgEf: efResult ? efResult.avgEf : null,
+      efCount: efResult ? efResult.count : 0,
+      status,
+      hasData: avgDriftPct !== null || efResult !== null,
+    };
+  }, [sessions]);
 
   return (
     <div
       aria-label="핵심 러닝 지표 요약"
       className="hidden lg:grid grid-cols-2 lg:grid-cols-4 gap-3 mb-5"
     >
-      {/* 1. 최근 7일 거리 */}
+      {/* 1. 주간 달성률 */}
       <article className="glass-panel rounded-2xl p-3.5 lg:p-3 border border-emerald-600/20 dark:border-stone-800 bg-white/95 dark:bg-stone-900/95 flex flex-col justify-between min-w-0 transition-colors">
-        <div className="flex items-baseline justify-between gap-1.5">
-          <h3 className="text-[11px] font-bold text-stone-600 dark:text-stone-300 tracking-tight whitespace-nowrap">
-            최근 7일 거리
-          </h3>
-          <span className="text-[10px] font-mono tabular-nums text-stone-500 dark:text-stone-400 whitespace-nowrap">
-            {rolling7Metrics.rangeLabel}
-          </span>
-        </div>
-
-        <div className="my-2 flex items-baseline gap-1">
-          <span className="text-2xl lg:text-[26px] font-black font-athletic tabular-nums leading-none text-stone-900 dark:text-white">
-            {rolling7Metrics.totalKm.toFixed(1)}
-          </span>
-          <span className="text-xs font-bold text-emerald-700 dark:text-emerald-400">
-            km
-          </span>
-        </div>
-
-        <div className="pt-2 border-t border-stone-200/80 dark:border-stone-800 flex items-center justify-between gap-1.5 text-[11px] text-stone-600 dark:text-stone-400">
-          <span className="font-medium text-stone-800 dark:text-stone-200 tabular-nums whitespace-nowrap">
-            {rolling7Metrics.sessionCount}회 세션
-          </span>
-          <span className="tabular-nums truncate">
-            {rolling7Metrics.sessionCount > 0
-              ? `평균 ${rolling7Metrics.avgPerRunKm.toFixed(1)} km`
-              : '기록 없음'}
-          </span>
-        </div>
-      </article>
-
-      {/* 2. 주간 달성률 */}
-      <article className="glass-panel rounded-2xl p-3.5 lg:p-3 border border-emerald-600/20 dark:border-stone-800 bg-white/95 dark:bg-stone-900/95 flex flex-col justify-between min-w-0 transition-colors">
-        <div className="flex items-baseline justify-between gap-1.5">
+        <div className="flex items-center justify-between gap-1.5">
           <h3 className="text-[11px] font-bold text-stone-600 dark:text-stone-300 tracking-tight whitespace-nowrap">
             주간 달성률
           </h3>
-          <span className="text-[10px] font-mono tabular-nums text-stone-500 dark:text-stone-400 whitespace-nowrap">
-            {weeklyProgress.weekRangeLabel}
-          </span>
+          <div className="flex items-center gap-1 min-w-0">
+            <span className="text-[10px] font-mono tabular-nums text-stone-500 dark:text-stone-400 whitespace-nowrap">
+              {weeklyProgress.weekRangeLabel}
+            </span>
+            {!isEditingTarget && (
+              <button
+                type="button"
+                onClick={handleStartEditTarget}
+                aria-label="이번 주 목표 거리 수정"
+                title="이번 주 목표 거리 수정"
+                className="p-0.5 rounded text-stone-400 hover:text-emerald-700 dark:hover:text-emerald-400 hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors cursor-pointer shrink-0"
+              >
+                <Pencil className="w-3 h-3" />
+              </button>
+            )}
+          </div>
         </div>
 
         <div className="my-1.5">
-          <div className="flex items-baseline justify-between gap-1.5">
-            <div className="flex items-baseline gap-0.5">
-              <span className="text-2xl lg:text-[26px] font-black font-athletic tabular-nums leading-none text-emerald-800 dark:text-emerald-300">
-                {weeklyProgress.pct}
+          {isEditingTarget ? (
+            <form onSubmit={handleSaveTarget} className="flex items-center gap-1 py-0.5">
+              <input
+                type="number"
+                step="0.5"
+                min="0"
+                max="500"
+                value={draftTargetKm}
+                onChange={(e) => setDraftTargetKm(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape') handleCancelEditTarget();
+                }}
+                autoFocus
+                aria-label="이번 주 목표 거리 (km)"
+                className="w-full min-w-0 h-7 px-2 rounded-lg border border-emerald-500 bg-white dark:bg-stone-800 text-xs font-mono font-bold text-stone-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-emerald-500"
+              />
+              <span className="text-[11px] font-semibold text-stone-500 dark:text-stone-400 shrink-0">
+                km
               </span>
-              <span className="text-xs font-bold text-emerald-700 dark:text-emerald-400">
-                %
+              <button
+                type="submit"
+                disabled={isSavingTarget}
+                aria-label="목표 거리 저장"
+                title="저장"
+                className="h-7 w-7 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white flex items-center justify-center shrink-0 cursor-pointer disabled:opacity-50"
+              >
+                <Check className="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={handleCancelEditTarget}
+                disabled={isSavingTarget}
+                aria-label="취소"
+                title="취소"
+                className="h-7 w-7 rounded-lg bg-stone-100 dark:bg-stone-800 hover:bg-stone-200 dark:hover:bg-stone-700 text-stone-600 dark:text-stone-300 flex items-center justify-center shrink-0 cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </form>
+          ) : (
+            <div className="flex items-baseline justify-between gap-1.5">
+              <div className="flex items-baseline gap-0.5">
+                <span className="text-2xl lg:text-[26px] font-black font-athletic tabular-nums leading-none text-emerald-800 dark:text-emerald-300">
+                  {weeklyProgress.pct}
+                </span>
+                <span className="text-xs font-bold text-emerald-700 dark:text-emerald-400">
+                  %
+                </span>
+              </div>
+              <span className="text-[11px] font-mono font-semibold tabular-nums text-stone-700 dark:text-stone-200 whitespace-nowrap">
+                {weeklyProgress.loggedKm.toFixed(1)}/{weeklyProgress.targetKm.toFixed(1)}km
               </span>
             </div>
-            <span className="text-[11px] font-mono font-semibold tabular-nums text-stone-700 dark:text-stone-200 whitespace-nowrap">
-              {weeklyProgress.loggedKm.toFixed(1)}/{weeklyProgress.targetKm.toFixed(1)}km
-            </span>
-          </div>
+          )}
 
           <div
             className="mt-2 w-full h-1.5 rounded-full bg-stone-200/90 dark:bg-stone-800 overflow-hidden"
@@ -335,7 +381,7 @@ export const DashboardKpiGrid: React.FC<DashboardKpiGridProps> = ({
         </div>
       </article>
 
-      {/* 3. ACWR / 컨디션 */}
+      {/* 2. ACWR · 컨디션 */}
       <article className="glass-panel rounded-2xl p-3.5 lg:p-3 border border-emerald-600/20 dark:border-stone-800 bg-white/95 dark:bg-stone-900/95 flex flex-col justify-between min-w-0 transition-colors">
         <div className="flex items-baseline justify-between gap-1.5">
           <h3 className="text-[11px] font-bold text-stone-600 dark:text-stone-300 tracking-tight whitespace-nowrap">
@@ -374,58 +420,95 @@ export const DashboardKpiGrid: React.FC<DashboardKpiGridProps> = ({
         </div>
       </article>
 
-      {/* 4. 주요 PB & VDOT */}
-      <article className="glass-panel rounded-2xl p-3.5 lg:p-3 border border-rose-600/20 dark:border-stone-800 bg-white/95 dark:bg-stone-900/95 flex flex-col justify-between min-w-0 transition-colors">
+      {/* 3. 월간 누적 거리 */}
+      <article className="glass-panel rounded-2xl p-3.5 lg:p-3 border border-emerald-600/20 dark:border-stone-800 bg-white/95 dark:bg-stone-900/95 flex flex-col justify-between min-w-0 transition-colors">
         <div className="flex items-baseline justify-between gap-1.5">
           <h3 className="text-[11px] font-bold text-stone-600 dark:text-stone-300 tracking-tight whitespace-nowrap">
-            주요 PB · VDOT
+            월간 누적 거리
           </h3>
-          <span className="text-[10px] font-mono tabular-nums font-bold text-rose-800 dark:text-rose-300 whitespace-nowrap">
-            VDOT {pbMetrics.vdot > 0 ? pbMetrics.vdot.toFixed(1) : '--'}
+          <span className="text-[10px] font-mono tabular-nums text-stone-500 dark:text-stone-400 whitespace-nowrap">
+            {monthlyMetrics.monthLabel}
           </span>
         </div>
 
-        <div className="my-1.5">
-          {pbMetrics.primaryEntry ? (
-            <div className="flex flex-col">
+        <div className="my-2 flex items-baseline gap-1">
+          <span className="text-2xl lg:text-[26px] font-black font-athletic tabular-nums leading-none text-stone-900 dark:text-white">
+            {monthlyMetrics.totalKm.toFixed(1)}
+          </span>
+          <span className="text-xs font-bold text-emerald-700 dark:text-emerald-400">
+            km
+          </span>
+        </div>
+
+        <div className="pt-2 border-t border-stone-200/80 dark:border-stone-800 flex items-center justify-between gap-1.5 text-[11px] text-stone-600 dark:text-stone-400">
+          <span className="font-medium text-stone-800 dark:text-stone-200 tabular-nums whitespace-nowrap">
+            {monthlyMetrics.sessionCount}회 세션
+          </span>
+          <span
+            className={`tabular-nums truncate font-semibold ${
+              monthlyMetrics.momPct === null
+                ? 'text-stone-500 dark:text-stone-400 font-normal'
+                : monthlyMetrics.momPct >= 0
+                ? 'text-emerald-700 dark:text-emerald-400'
+                : 'text-rose-700 dark:text-rose-400'
+            }`}
+          >
+            {monthlyMetrics.momPct !== null
+              ? `전월 대비 ${monthlyMetrics.momPct > 0 ? `+${monthlyMetrics.momPct}` : monthlyMetrics.momPct}%`
+              : monthlyMetrics.sessionCount > 0
+              ? '전월 기준 없음'
+              : '기록 없음'}
+          </span>
+        </div>
+      </article>
+
+      {/* 4. 심박 드리프트 · EF */}
+      <article className="glass-panel rounded-2xl p-3.5 lg:p-3 border border-rose-600/20 dark:border-stone-800 bg-white/95 dark:bg-stone-900/95 flex flex-col justify-between min-w-0 transition-colors">
+        <div className="flex items-baseline justify-between gap-1.5">
+          <h3 className="text-[11px] font-bold text-stone-600 dark:text-stone-300 tracking-tight whitespace-nowrap">
+            심박 드리프트 · EF
+          </h3>
+          <span className="text-[10px] font-mono tabular-nums text-stone-500 dark:text-stone-400 whitespace-nowrap">
+            {driftEfMetrics.driftCount > 0
+              ? `최근 ${driftEfMetrics.driftCount}회`
+              : driftEfMetrics.efCount > 0
+              ? `최근 ${driftEfMetrics.efCount}회`
+              : 'TCX 기준'}
+          </span>
+        </div>
+
+        <div className="my-2">
+          {driftEfMetrics.hasData ? (
+            <div className="flex items-baseline justify-between gap-1.5">
               <span className="text-2xl lg:text-[26px] font-black font-athletic tabular-nums leading-none text-stone-900 dark:text-white whitespace-nowrap">
-                {pbMetrics.primaryEntry.display}
+                {driftEfMetrics.avgDriftPct !== null
+                  ? formatDriftPct(driftEfMetrics.avgDriftPct)
+                  : `EF ${driftEfMetrics.avgEf!.toFixed(2)}`}
               </span>
-              <span className="mt-1.5 text-[10px] font-bold text-rose-800 dark:text-rose-300 leading-none whitespace-nowrap">
-                {pbMetrics.primaryEntry.label} 최고
-              </span>
+              {driftEfMetrics.status && (
+                <span className={`text-xs font-extrabold tracking-tight whitespace-nowrap ${driftEfMetrics.status.textClass}`}>
+                  {driftEfMetrics.status.label}
+                </span>
+              )}
             </div>
           ) : (
-            <span className="text-sm font-bold text-stone-400 dark:text-stone-500">
-              등록된 PB 없음
+            <span className="text-base font-bold text-stone-400 dark:text-stone-500 leading-none">
+              측정 없음
             </span>
           )}
         </div>
 
-        <div className="pt-2 border-t border-stone-200/80 dark:border-stone-800 flex items-center gap-x-1.5 gap-y-0.5 flex-wrap text-[10px] text-stone-600 dark:text-stone-400 font-mono tabular-nums">
-          {pbMetrics.secondaryEntries.length > 0 ? (
-            pbMetrics.secondaryEntries.slice(0, 3).map((item, idx) => (
-              <React.Fragment key={item.key}>
-                {idx > 0 && (
-                  <span aria-hidden="true" className="text-stone-300 dark:text-stone-700">
-                    ·
-                  </span>
-                )}
-                <span className="whitespace-nowrap">
-                  <span className="text-stone-500 dark:text-stone-400 font-sans mr-0.5">
-                    {item.label}
-                  </span>
-                  <strong className="text-stone-800 dark:text-stone-200 font-semibold">
-                    {item.display}
-                  </strong>
-                </span>
-              </React.Fragment>
-            ))
-          ) : (
-            <span className="font-sans text-stone-500 dark:text-stone-400 whitespace-nowrap">
-              PB 탭에서 기록 관리
-            </span>
-          )}
+        <div className="pt-2 border-t border-stone-200/80 dark:border-stone-800 flex items-center justify-between gap-1.5 text-[11px] text-stone-600 dark:text-stone-400">
+          <span className="font-mono font-semibold text-stone-800 dark:text-stone-200 tabular-nums whitespace-nowrap">
+            {driftEfMetrics.avgEf !== null ? `EF ${driftEfMetrics.avgEf.toFixed(2)}` : 'EF --'}
+          </span>
+          <span className="truncate">
+            {driftEfMetrics.status
+              ? driftEfMetrics.status.note
+              : driftEfMetrics.hasData
+              ? '드리프트 미측정'
+              : 'TCX 세션 필요'}
+          </span>
         </div>
       </article>
     </div>

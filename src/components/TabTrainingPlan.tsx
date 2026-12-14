@@ -27,6 +27,7 @@ import {
   CheckSquare,
   X,
   ArrowRight,
+  Pencil,
 } from 'lucide-react';
 import {
   ComprehensiveTrainingPlan,
@@ -53,7 +54,8 @@ import {
   calculateSpecificRacePace,
   DayOfWeek,
 } from '../lib/comprehensivePlanGenerator';
-import { parseTimeToSeconds, formatSecondsToTime, formatPace, getTrainingPaces } from '../lib/vdot';
+import { parseTimeToSeconds, formatSecondsToTime, formatPace, getTrainingPaces, formatVdot } from '../lib/vdot';
+import { resolveCurrentPlanWeek, getWeekPlannedKm, applyCurrentWeekTargetKm } from '../lib/weeklyTarget';
 import { calculateDDay } from '../lib/marathonData';
 import { liveDDay, resolveCurrentRaceName, resolvePlanText } from '../lib/planConsistency';
 import { verifyRunnerSecurityKey } from '../lib/security';
@@ -197,7 +199,9 @@ interface TabTrainingPlanProps {
   sessions: TrainingSession[];
   records: RunningRecords;
   savedPlan: ComprehensiveTrainingPlan | null;
+  fallbackPlan?: ComprehensiveTrainingPlan | null;
   onSavePlan: (plan: ComprehensiveTrainingPlan) => Promise<void>;
+  onUpdateCurrentWeekTargetKm?: (newTargetKm: number) => Promise<void>;
   onOpenLogWorkout?: (dateStr?: string, defaultTitle?: string, defaultDist?: number) => void;
 }
 
@@ -358,7 +362,9 @@ export const TabTrainingPlan: React.FC<TabTrainingPlanProps> = ({
   sessions,
   records,
   savedPlan,
+  fallbackPlan,
   onSavePlan,
+  onUpdateCurrentWeekTargetKm,
   onOpenLogWorkout,
 }) => {
   // View Mode: 'weekly' | 'monthly'
@@ -368,6 +374,11 @@ export const TabTrainingPlan: React.FC<TabTrainingPlanProps> = ({
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isGenerating, setIsGenerating] = useState(false);
   const [copiedAlert, setCopiedAlert] = useState(false);
+
+  // Inline edit state for current week target distance (이번 주 목표 거리 직접 수정)
+  const [isEditingWeekTarget, setIsEditingWeekTarget] = useState(false);
+  const [draftWeekTarget, setDraftWeekTarget] = useState('');
+  const [isSavingWeekTarget, setIsSavingWeekTarget] = useState(false);
 
   // Selected Day Detail Modal (for calendar or quick inspect)
   const [selectedDayDetail, setSelectedDayDetail] = useState<{
@@ -655,6 +666,9 @@ export const TabTrainingPlan: React.FC<TabTrainingPlanProps> = ({
     if (savedPlan && savedPlan.weeks && savedPlan.weeks.length > 0) {
       return savedPlan;
     }
+    if (fallbackPlan && fallbackPlan.weeks && fallbackPlan.weeks.length > 0) {
+      return fallbackPlan;
+    }
     // Generate an intelligent initial plan automatically
     const initRace = nearestTargetRace;
     const initCourse = initRace?.course || '10K';
@@ -697,7 +711,7 @@ export const TabTrainingPlan: React.FC<TabTrainingPlanProps> = ({
       sessions,
       'actual'
     );
-  }, [savedPlan, currentVDOT, sessions, shoes, races, goals]);
+  }, [savedPlan, fallbackPlan, currentVDOT, sessions, shoes, races, goals]);
 
   const rawActivePlan = optimisticPlan || baseActivePlan;
 
@@ -727,6 +741,8 @@ export const TabTrainingPlan: React.FC<TabTrainingPlanProps> = ({
   }, [rawActivePlan]);
 
   // Handle One-Click Category Override (고강도 / 중강도 / 저강도(존3) / 장거리 / 회복/휴식)
+  const liveVdot = currentVDOT > 0 ? currentVDOT : activePlan.runnerAnalysisSummary?.currentVdot || 0;
+
   const handleUpdateCategoryOverride = async (dayKey: string, newCat: IntensityCategory) => {
     const nextOverrides: Record<string, IntensityCategory> = {
       ...(activePlan.categoryOverrides || {}),
@@ -734,7 +750,7 @@ export const TabTrainingPlan: React.FC<TabTrainingPlanProps> = ({
     };
     const updatedPlan = enrichPlanWithTrainingLoads(
       activePlan,
-      currentVDOT || activePlan.runnerAnalysisSummary?.currentVdot || 38,
+      liveVdot,
       nextOverrides,
       sessions,
       'actual'
@@ -746,13 +762,48 @@ export const TabTrainingPlan: React.FC<TabTrainingPlanProps> = ({
   const handleResetCategoryOverrides = async () => {
     const updatedPlan = enrichPlanWithTrainingLoads(
       { ...activePlan, categoryOverrides: {} },
-      currentVDOT || activePlan.runnerAnalysisSummary?.currentVdot || 38,
+      liveVdot,
       {},
       sessions,
       'actual'
     );
     setOptimisticPlan(updatedPlan);
     await onSavePlan(updatedPlan);
+  };
+
+  // Inline edit handler for current week target distance (syncs with top KPI card)
+  const handleStartEditWeekTarget = (currentPlannedKm: number) => {
+    setDraftWeekTarget(String(currentPlannedKm));
+    setIsEditingWeekTarget(true);
+  };
+
+  const handleCancelEditWeekTarget = () => {
+    setIsEditingWeekTarget(false);
+    setDraftWeekTarget('');
+  };
+
+  const handleSaveWeekTarget = async () => {
+    const parsed = parseFloat(draftWeekTarget);
+    if (!Number.isFinite(parsed) || parsed < 0 || parsed > 300) return;
+
+    const authorized = await verifyRunnerSecurityKey('이번 주 목표 거리 수정');
+    if (!authorized) return;
+
+    setIsSavingWeekTarget(true);
+    try {
+      if (onUpdateCurrentWeekTargetKm) {
+        await onUpdateCurrentWeekTargetKm(parsed);
+      } else {
+        const updated = applyCurrentWeekTargetKm(activePlan, parsed);
+        setOptimisticPlan(updated);
+        await onSavePlan(updated);
+      }
+      setIsEditingWeekTarget(false);
+    } catch (err) {
+      console.error('Failed to update current week target distance:', err);
+    } finally {
+      setIsSavingWeekTarget(false);
+    }
   };
 
   // Auto-enrich any existing plan that was saved before training load fields were added
@@ -767,7 +818,7 @@ export const TabTrainingPlan: React.FC<TabTrainingPlanProps> = ({
       if (isMissingLoads) {
         const enriched = enrichPlanWithTrainingLoads(
           savedPlan,
-          currentVDOT || savedPlan.runnerAnalysisSummary?.currentVdot || 38,
+          currentVDOT || savedPlan.runnerAnalysisSummary?.currentVdot || 0,
           savedPlan.categoryOverrides,
           sessions,
           'actual'
@@ -923,7 +974,7 @@ export const TabTrainingPlan: React.FC<TabTrainingPlanProps> = ({
       `기간: ${activePlan.weeks[0]?.startDateStr} ~ ${activePlan.weeks[activePlan.weeks.length - 1]?.endDateStr} (총 ${activePlan.totalWeeks}주)`,
       `목표: ${activePlan.settings.goalMode === 'race' ? `${activePlan.targetRaceSummary?.raceName || '대회'} (${activePlan.targetRaceSummary?.course || '풀코스'})` : '현상태 기준 3:1 점진적 지속 발전'}`,
       `총 계획 거리: ${activePlan.totalPlannedKm}km / 총 ${activePlan.totalPlannedSessions}회 세션`,
-      `기준 VDOT: ${activePlan.runnerAnalysisSummary.currentVdot} | 주간 평균: ${activePlan.runnerAnalysisSummary.baselineWeeklyKm}km`,
+      `기준 VDOT: ${formatVdot(liveVdot)} | 주간 평균: ${activePlan.runnerAnalysisSummary.baselineWeeklyKm}km`,
       ``,
       ...activePlan.weeks.map(
         (w) =>
@@ -942,9 +993,8 @@ export const TabTrainingPlan: React.FC<TabTrainingPlanProps> = ({
   const currentWeek = activePlan.weeks[selectedWeekIdx] || activePlan.weeks[0];
 
   const runnerPaces = useMemo(() => {
-    const v = currentVDOT || activePlan.runnerAnalysisSummary?.currentVdot || 38;
-    return getTrainingPaces(v > 28 ? v : 45);
-  }, [currentVDOT, activePlan.runnerAnalysisSummary?.currentVdot]);
+    return getTrainingPaces(liveVdot > 28 ? liveVdot : 45);
+  }, [liveVdot]);
 
   // Dynamically resolve point workouts for the selected week
   const currentWeekSpeedDayItem = useMemo(() => {
@@ -1296,23 +1346,12 @@ export const TabTrainingPlan: React.FC<TabTrainingPlanProps> = ({
 
   // Current Week Achievement Rate Data (주간 계획 거리 대비 기록한 훈련 거리)
   const currentWeekProgressData = useMemo(() => {
-    if (!activePlan || !activePlan.weeks || activePlan.weeks.length === 0) return null;
-
     const todayStr = getTodayDateStr();
-    const currentWeekIdx = activePlan.weeks.findIndex((w) => w.isCurrentWeek);
-    const targetWeek =
-      currentWeekIdx >= 0
-        ? activePlan.weeks[currentWeekIdx]
-        : todayStr < activePlan.weeks[0].startDateStr
-        ? activePlan.weeks[0]
-        : activePlan.weeks[activePlan.weeks.length - 1];
-
+    const targetWeek = resolveCurrentPlanWeek(activePlan, todayStr)?.week;
     if (!targetWeek) return null;
 
-    // Planned distance for this week
-    const plannedKm = Math.round(
-      (targetWeek.targetWeeklyKm || targetWeek.days.reduce((s, d) => s + (d.distanceKm || 0), 0)) * 10
-    ) / 10;
+    // Planned distance for this week (single source shared with top KPI card)
+    const plannedKm = getWeekPlannedKm(targetWeek);
 
     // Recorded sessions during this week's date range
     const sessionsInWeek = sessions.filter(
@@ -1503,7 +1542,7 @@ export const TabTrainingPlan: React.FC<TabTrainingPlanProps> = ({
               기준 러닝 엔진 (VDOT)
             </div>
             <div className="text-lg sm:text-xl font-black text-rose-900 font-athletic mt-1">
-              VDOT {activePlan.runnerAnalysisSummary.currentVdot}
+              VDOT {formatVdot(liveVdot)}
             </div>
             <div className="text-[10px] text-stone-500 mt-0.5">
               {activePlan.settings.goalMode === 'race' && activePlan.targetRaceSummary
@@ -1755,12 +1794,64 @@ export const TabTrainingPlan: React.FC<TabTrainingPlanProps> = ({
                       <div className="p-2.5 rounded-xl bg-stone-100 dark:bg-stone-800 text-stone-700 dark:text-stone-300 flex-shrink-0">
                         <Target className="w-5 h-5 text-stone-600 dark:text-stone-300" />
                       </div>
-                      <div className="min-w-0">
-                        <div className="text-[11px] text-stone-500 dark:text-stone-400 font-medium">주간 계획 목표 거리</div>
-                        <div className="text-base sm:text-lg font-black text-stone-800 dark:text-stone-200 font-athletic tracking-tight flex items-baseline gap-1">
-                          <span>{currentWeekProgressData.plannedKm}</span>
-                          <span className="text-xs font-semibold text-stone-500 dark:text-stone-400">km</span>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center justify-between gap-1">
+                          <div className="text-[11px] text-stone-500 dark:text-stone-400 font-medium">주간 계획 목표 거리</div>
+                          {!isEditingWeekTarget && (
+                            <button
+                              type="button"
+                              onClick={() => handleStartEditWeekTarget(currentWeekProgressData.plannedKm)}
+                              title="이번 주 목표 거리 수정"
+                              className="p-1 rounded-md text-stone-400 hover:text-emerald-700 dark:hover:text-emerald-400 hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors cursor-pointer"
+                            >
+                              <Pencil className="w-3.5 h-3.5" />
+                            </button>
+                          )}
                         </div>
+                        {isEditingWeekTarget ? (
+                          <form
+                            onSubmit={(e) => {
+                              e.preventDefault();
+                              handleSaveWeekTarget();
+                            }}
+                            className="flex items-center gap-1 mt-0.5"
+                          >
+                            <input
+                              type="number"
+                              step="0.1"
+                              min="0"
+                              max="300"
+                              value={draftWeekTarget}
+                              onChange={(e) => setDraftWeekTarget(e.target.value)}
+                              autoFocus
+                              disabled={isSavingWeekTarget}
+                              className="w-20 px-2 py-0.5 text-sm font-black font-athletic rounded-lg border border-emerald-500 bg-white dark:bg-stone-800 text-stone-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500/30"
+                            />
+                            <span className="text-xs font-semibold text-stone-500 dark:text-stone-400">km</span>
+                            <button
+                              type="submit"
+                              disabled={isSavingWeekTarget}
+                              title="저장"
+                              className="p-1 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white transition-colors cursor-pointer disabled:opacity-50"
+                            >
+                              <Check className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={handleCancelEditWeekTarget}
+                              disabled={isSavingWeekTarget}
+                              title="취소"
+                              className="p-1 rounded-md bg-stone-200 dark:bg-stone-700 hover:bg-stone-300 dark:hover:bg-stone-600 text-stone-700 dark:text-stone-200 transition-colors cursor-pointer disabled:opacity-50"
+                            >
+                              <X className="w-3.5 h-3.5" />
+                            </button>
+                          </form>
+                        ) : (
+                          <div className="text-base sm:text-lg font-black text-stone-800 dark:text-stone-200 font-athletic tracking-tight flex items-baseline gap-1">
+                            <span>{currentWeekProgressData.plannedKm}</span>
+                            <span className="text-xs font-semibold text-stone-500 dark:text-stone-400">km</span>
+                          </div>
+                        )}
                       </div>
                     </div>
 
@@ -2031,7 +2122,7 @@ export const TabTrainingPlan: React.FC<TabTrainingPlanProps> = ({
                   </span>
                 </div>
                 <p className="text-xs text-stone-500 dark:text-stone-400 mt-0.5">
-                  현재 러너의 PB 기량(VDOT {activePlan.fitnessAudit.currentVdot})과 목표({activePlan.settings.targetCourse || '하프'} {activePlan.settings.targetTime || '1:29:59'}) 간의 훈련 적합성을 과학적으로 검토했습니다.
+                  현재 러너의 PB 기량(VDOT {formatVdot(liveVdot)})과 목표({activePlan.settings.targetCourse || '하프'} {activePlan.settings.targetTime || '1:29:59'}) 간의 훈련 적합성을 과학적으로 검토했습니다.
                 </p>
               </div>
             </div>
@@ -2061,12 +2152,19 @@ export const TabTrainingPlan: React.FC<TabTrainingPlanProps> = ({
                       월 +{activePlan.fitnessAudit.requiredMonthlyVdotGain}
                     </span>
                   </div>
-                  <div className="text-lg font-black text-stone-900 dark:text-white font-athletic flex items-baseline gap-1.5">
-                    <span className="text-stone-500 text-sm font-semibold">{activePlan.fitnessAudit.currentVdot}</span>
-                    <ArrowRight className="w-3.5 h-3.5 text-blue-500" />
-                    <span className="text-blue-800 text-xl font-bold">{activePlan.fitnessAudit.targetVdot}</span>
-                    <span className="text-xs text-blue-600 font-bold">(+{activePlan.fitnessAudit.vdotGap})</span>
-                  </div>
+                  {(() => {
+                    const liveGap = Math.round((activePlan.fitnessAudit.targetVdot - liveVdot) * 10) / 10;
+                    return (
+                      <div className="text-lg font-black text-stone-900 dark:text-white font-athletic flex items-baseline gap-1.5">
+                        <span className="text-stone-500 text-sm font-semibold">{formatVdot(liveVdot)}</span>
+                        <ArrowRight className="w-3.5 h-3.5 text-blue-500" />
+                        <span className="text-blue-800 text-xl font-bold">{formatVdot(activePlan.fitnessAudit.targetVdot)}</span>
+                        <span className="text-xs text-blue-600 font-bold">
+                          ({liveGap >= 0 ? `+${liveGap.toFixed(1)}` : liveGap.toFixed(1)})
+                        </span>
+                      </div>
+                    );
+                  })()}
                   <div className="text-[11px] text-stone-600 mt-1 leading-snug">
                     {activePlan.fitnessAudit.feasibilityAssessment}
                   </div>
@@ -2464,7 +2562,7 @@ export const TabTrainingPlan: React.FC<TabTrainingPlanProps> = ({
             allWeeks={activePlan.weeks}
             selectedWeekIdx={selectedWeekIdx}
             onSelectWeek={(idx) => setSelectedWeekIdx(idx)}
-            runnerVdot={currentVDOT || activePlan.runnerAnalysisSummary?.currentVdot || 38}
+            runnerVdot={liveVdot}
             sessions={sessions}
             categoryOverrides={activePlan.categoryOverrides || {}}
             onUpdateCategoryOverride={handleUpdateCategoryOverride}

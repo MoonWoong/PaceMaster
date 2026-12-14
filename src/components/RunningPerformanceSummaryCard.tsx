@@ -17,7 +17,7 @@ import {
   Compass,
 } from 'lucide-react';
 import { TrainingSession, RunningRecords, RunningGoals, RegisteredRace } from '../types';
-import { estimateBestVDOT } from '../lib/vdot';
+import { estimateBestVDOT, formatVdot } from '../lib/vdot';
 import { calculateDDay, getTodayDateStr } from '../lib/marathonData';
 import {
   RunnerPerformanceSummaryData,
@@ -120,7 +120,7 @@ export const RunningPerformanceSummaryCard: React.FC<RunningPerformanceSummaryCa
 }) => {
   // Estimated VDOT
   const currentVDOT = useMemo(() => {
-    return records ? estimateBestVDOT(records).vdot : 45;
+    return records ? estimateBestVDOT(records).vdot : 0;
   }, [records]);
 
   // Nearest upcoming marathon race with calculated dDay
@@ -502,7 +502,7 @@ export const RunningPerformanceSummaryCard: React.FC<RunningPerformanceSummaryCa
           </div>
           <div className="p-2 rounded-xl bg-white dark:bg-stone-800 border border-stone-200 dark:border-stone-750 shadow-xs col-span-2 sm:col-span-1">
             <span className="block text-[10px] text-stone-500 dark:text-stone-400 whitespace-nowrap">VDOT 지수</span>
-            <span className="font-mono font-bold text-rose-900 dark:text-rose-300 text-sm">{currentVDOT || '-'}</span>
+            <span className="font-mono font-bold text-rose-900 dark:text-rose-300 text-sm">{formatVdot(currentVDOT)}</span>
           </div>
         </div>
       </div>

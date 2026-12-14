@@ -69,6 +69,10 @@ import {
   getLocalItem,
 } from './lib/firebase';
 import { estimateBestVDOT } from './lib/vdot';
+import {
+  applyCurrentWeekTargetKm,
+  buildDefaultComprehensivePlan,
+} from './lib/weeklyTarget';
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<TabKey>('my_info');
@@ -464,8 +468,32 @@ export default function App() {
     if (data.weeklyPlanSettings) setWeeklyPlanSettings(data.weeklyPlanSettings);
   };
 
-  const bestVdotCalc = estimateBestVDOT(runningRecords);
+  const bestVdotCalc = useMemo(() => estimateBestVDOT(runningRecords), [runningRecords]);
   const currentVDOT = bestVdotCalc.vdot;
+
+  // 플랜 탭과 상단 '주간 달성률' 카드가 단일 소스로 공유하는 유효 주간/장기 플랜
+  const effectiveComprehensivePlan = useMemo(() => {
+    if (comprehensivePlan && comprehensivePlan.weeks && comprehensivePlan.weeks.length > 0) {
+      return comprehensivePlan;
+    }
+    return buildDefaultComprehensivePlan({
+      vdot: currentVDOT,
+      sessions: trainingSessions,
+      shoes,
+      races,
+      goals: runningGoals,
+    });
+  }, [comprehensivePlan, currentVDOT, trainingSessions, shoes, races, runningGoals]);
+
+  const handleUpdateCurrentWeekTargetKm = useCallback(
+    async (newTargetKm: number) => {
+      const updated = applyCurrentWeekTargetKm(effectiveComprehensivePlan, newTargetKm);
+      await saveComprehensiveTrainingPlan(updated);
+      setComprehensivePlan(updated);
+    },
+    [effectiveComprehensivePlan]
+  );
+
   const totalDistanceKm = useMemo(
     () =>
       trainingSessions.reduce(
@@ -574,11 +602,8 @@ export default function App() {
               {/* 2. Desktop 4-Column KPI Summary Strip (hidden below lg) */}
               <DashboardKpiGrid
                 sessions={trainingSessions}
-                records={runningRecords}
-                goals={runningGoals}
-                races={races}
-                weeklyPlan={weeklyPlan}
-                weeklyPlanSettings={weeklyPlanSettings}
+                comprehensivePlan={effectiveComprehensivePlan}
+                onUpdateCurrentWeekTargetKm={handleUpdateCurrentWeekTargetKm}
               />
 
               {/* 3. Full-Width Analytics Deck */}
@@ -678,7 +703,9 @@ export default function App() {
                 sessions={trainingSessions}
                 records={runningRecords}
                 savedPlan={comprehensivePlan}
+                fallbackPlan={effectiveComprehensivePlan}
                 onSavePlan={handleSaveComprehensivePlan}
+                onUpdateCurrentWeekTargetKm={handleUpdateCurrentWeekTargetKm}
                 onOpenLogWorkout={(dateStr, defaultTitle, defaultDist) => {
                   setIsTodayWorkoutModalOpen(true);
                 }}

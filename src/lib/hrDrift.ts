@@ -182,3 +182,82 @@ export function computeHrDriftPoints(
   results.sort((a, b) => b.sortKey - a.sortKey);
   return results.slice(0, limit).map((item) => item.point);
 }
+
+/**
+ * 최근 TCX/심박 측정 세션의 평균 유산소 효율 지수(EF = 속도(m/min) / 평균심박)를 산출한다.
+ * HeartRateTrendAnalytics와 동일한 EF 공식((60000 / paceSec) / avgHr)을 사용한다.
+ */
+export function computeRecentEfAverage(
+  sessions: TrainingSession[],
+  limit = 16
+): { avgEf: number; count: number } | null {
+  if (!Array.isArray(sessions) || sessions.length === 0 || limit <= 0) {
+    return null;
+  }
+
+  const hasTcxHr = (s: TrainingSession): boolean => {
+    const hz = s.hrZoneSeconds;
+    const hasZones =
+      !!hz &&
+      (Math.max(0, hz.z1 || 0) +
+        Math.max(0, hz.z2 || 0) +
+        Math.max(0, hz.z3 || 0) +
+        Math.max(0, hz.z4 || 0) +
+        Math.max(0, hz.z5 || 0)) > 0;
+    const hasMultiLapHr =
+      Array.isArray(s.laps) &&
+      s.laps.length >= 2 &&
+      s.laps.every((lap) => isFinite(Number(lap?.avgHr)) && Number(lap?.avgHr) > 0);
+    return hasZones || hasMultiLapHr;
+  };
+
+  const extractSessionEf = (s: TrainingSession): number | null => {
+    const hr = Number(s.avgHr);
+    if (!isFinite(hr) || hr < 80 || hr > 220) return null;
+
+    let paceSec = 0;
+    if (s.avgPace) {
+      const clean = s.avgPace.trim();
+      if (clean.includes(':')) {
+        paceSec = parseTimeToSeconds(clean);
+      } else {
+        const parts = clean.split("'");
+        const min = parseInt(parts[0], 10) || 0;
+        const sec = parseInt(parts[1]?.replace('"', '') || '0', 10) || 0;
+        paceSec = min * 60 + sec;
+      }
+    }
+    if ((paceSec < 150 || paceSec > 600) && s.totalDistanceKm > 0 && s.totalTime) {
+      const totalSec = parseTimeToSeconds(s.totalTime);
+      if (totalSec > 0) paceSec = totalSec / s.totalDistanceKm;
+    }
+    if (!isFinite(paceSec) || paceSec < 150 || paceSec > 600) return null;
+
+    const speedMperMin = 60000 / paceSec;
+    const ef = speedMperMin / hr;
+    return isFinite(ef) && ef > 0 ? ef : null;
+  };
+
+  const tcxCandidates = sessions
+    .filter((s) => s && hasTcxHr(s))
+    .map((s) => ({ sortKey: parseSessionTimestamp(s), ef: extractSessionEf(s) }))
+    .filter((item): item is { sortKey: number; ef: number } => item.ef !== null)
+    .sort((a, b) => b.sortKey - a.sortKey)
+    .slice(0, limit);
+
+  const pool =
+    tcxCandidates.length > 0
+      ? tcxCandidates
+      : sessions
+          .map((s) => ({ sortKey: parseSessionTimestamp(s), ef: extractSessionEf(s) }))
+          .filter((item): item is { sortKey: number; ef: number } => item.ef !== null)
+          .sort((a, b) => b.sortKey - a.sortKey)
+          .slice(0, limit);
+
+  if (pool.length === 0) return null;
+  const avg = pool.reduce((sum, item) => sum + item.ef, 0) / pool.length;
+  return {
+    avgEf: Math.round(avg * 100) / 100,
+    count: pool.length,
+  };
+}

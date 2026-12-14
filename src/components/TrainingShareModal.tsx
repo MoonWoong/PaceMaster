@@ -1200,7 +1200,7 @@ export const TrainingShareModal: React.FC<TrainingShareModalProps> = ({
           : '코스를 저장했습니다. (지도 타일을 받지 못해 벡터 코스로 표시)'
       );
     } catch (err) {
-      setRouteMsg(err instanceof Error ? err.message : 'GPX/TCX 파일을 읽지 못했습니다.');
+      setRouteMsg(err instanceof Error ? err.message : 'TCX 파일을 읽지 못했습니다.');
     } finally {
       setMapLoading(false);
     }
@@ -1745,7 +1745,7 @@ export const TrainingShareModal: React.FC<TrainingShareModalProps> = ({
                   </span>
                 </label>
                 <p className="text-[11px] text-stone-500 dark:text-stone-400 mb-2">
-                  가민 커넥트에서 내보낸 .gpx 파일을 열면 카드에 코스 지도가 그려집니다. (.tcx도 가능)
+                  가민 커넥트에서 내보낸 .tcx 파일을 업로드하면 카드에 코스 지도가 그려집니다. (.gpx 호환)
                 </p>
                 <div className="flex gap-1.5">
                   <label
@@ -1774,8 +1774,8 @@ export const TrainingShareModal: React.FC<TrainingShareModalProps> = ({
                       {mapLoading
                         ? '지도 생성 중…'
                         : routeData.route
-                        ? 'GPX/TCX 다시 불러오기'
-                        : 'GPX/TCX 파일 불러오기'}
+                        ? 'TCX 다시 업로드'
+                        : 'TCX 업로드'}
                     </span>
                   </label>
                   {routeData.route && (
@@ -1869,7 +1869,7 @@ export const TrainingShareModal: React.FC<TrainingShareModalProps> = ({
                     className="w-28 px-2 py-1.5 rounded-lg border border-stone-300 dark:border-stone-600 bg-white dark:bg-stone-800 text-sm font-bold text-stone-900 dark:text-white"
                   />
                   <span className="text-[10px] text-stone-500 dark:text-stone-400">
-                    {timeMsg || 'GPX를 붙이면 자동으로 채워집니다'}
+                    {timeMsg || 'TCX를 업로드하면 자동으로 채워집니다'}
                   </span>
                   {startTime && (
                     <button
