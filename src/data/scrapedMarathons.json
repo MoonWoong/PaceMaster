@@ -483,7 +483,7 @@
     ],
     "location": "여수 진남경기장",
     "websiteUrl": "http://ysmarathon.co.kr/info/summary",
-    "status": "접수중",
+    "status": "마감임박",
     "isOverseas": false,
     "host": "여수신문"
   },
@@ -2843,7 +2843,7 @@
     ],
     "location": "세리박 위드 용인",
     "websiteUrl": "http://nanumrun.or.kr/main.php",
-    "status": "마감임박",
+    "status": "접수마감",
     "isOverseas": false,
     "host": "한국장애인문화협회 등"
   },
