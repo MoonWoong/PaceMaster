@@ -483,7 +483,7 @@
     ],
     "location": "여수 진남경기장",
     "websiteUrl": "http://ysmarathon.co.kr/info/summary",
-    "status": "마감임박",
+    "status": "접수마감",
     "isOverseas": false,
     "host": "여수신문"
   },
@@ -777,7 +777,7 @@
     ],
     "location": "화성궁평항일원",
     "websiteUrl": "http://kihogprun.co.kr",
-    "status": "접수마감",
+    "status": "접수중",
     "isOverseas": false,
     "host": "기호일보, 로드스포츠"
   },
@@ -1715,6 +1715,22 @@
     "host": "(주)머니투데이"
   },
   {
+    "id": "race-mgo-1339",
+    "title": "서대문독립민주마라톤",
+    "date": "2027-03-01",
+    "dayOfWeek": "월요일",
+    "region": "서울",
+    "courses": [
+      "10K",
+      "5K"
+    ],
+    "location": "서대문형무소공원",
+    "websiteUrl": "http://sdmrun.com",
+    "status": "접수중",
+    "isOverseas": false,
+    "host": "서대문독립민주마라톤집행위"
+  },
+  {
     "id": "race-mgo-1326",
     "title": "2027 안양천 새봄맞이 마라톤",
     "date": "2027-03-06",
@@ -1876,6 +1892,23 @@
     "status": "접수중",
     "isOverseas": false,
     "host": "창녕군체육회, (주)경남신문사"
+  },
+  {
+    "id": "race-mgo-1340",
+    "title": "제5회 코리아 오픈 레이스",
+    "date": "2027-03-13",
+    "dayOfWeek": "토요일",
+    "region": "서울",
+    "courses": [
+      "하프",
+      "10K",
+      "5K"
+    ],
+    "location": "서울 뚝섬한강공원 수변광장",
+    "websiteUrl": "http://www.koreaopenrace.com",
+    "status": "접수중",
+    "isOverseas": false,
+    "host": "컬처런"
   },
   {
     "id": "race-mgo-1262",
@@ -2068,6 +2101,23 @@
     "status": "접수예정",
     "isOverseas": false,
     "host": "경북매일신문"
+  },
+  {
+    "id": "race-mgo-1341",
+    "title": "제17회 여의도 벚꽃 마라톤대회",
+    "date": "2027-03-20",
+    "dayOfWeek": "토요일",
+    "region": "서울",
+    "courses": [
+      "하프",
+      "10K",
+      "5K"
+    ],
+    "location": "신정교하부육상트랙구장",
+    "websiteUrl": "http://xn--js0bk9fwvdgzcd5e88r2kcx06a.kr/",
+    "status": "접수중",
+    "isOverseas": false,
+    "host": "(사)대한생활체육마라톤협회"
   },
   {
     "id": "race-mgo-960",
@@ -2623,6 +2673,40 @@
     "host": "Oldřich Bujnoch"
   },
   {
+    "id": "race-mgo-1343",
+    "title": "2027 고래마라톤",
+    "date": "2027-04-11",
+    "dayOfWeek": "일요일",
+    "region": "경상/대구/부산",
+    "courses": [
+      "하프",
+      "10K",
+      "5K"
+    ],
+    "location": "울산광역시 태화강 둔치",
+    "websiteUrl": "http://gorae-2027-load-check.poisedname32.chatgpt.site/",
+    "status": "접수예정",
+    "isOverseas": false,
+    "host": "울산광역시 남구육상연맹"
+  },
+  {
+    "id": "race-mgo-1342",
+    "title": "2027 부안해변마라톤",
+    "date": "2027-04-11",
+    "dayOfWeek": "일요일",
+    "region": "전라/광주",
+    "courses": [
+      "하프",
+      "10K",
+      "5K"
+    ],
+    "location": "부안군 변산해수욕장",
+    "websiteUrl": "http://buan.myrunup.kr",
+    "status": "접수예정",
+    "isOverseas": false,
+    "host": "부안군육상연맹"
+  },
+  {
     "id": "race-mgo-1252",
     "title": "2027 인천k-마라톤",
     "date": "2027-04-11",
@@ -2802,6 +2886,23 @@
     "host": "Nikolaos Polias"
   },
   {
+    "id": "race-mgo-1344",
+    "title": "2027 무안 해안 노을길 걷기 및 마라톤",
+    "date": "2027-04-17",
+    "dayOfWeek": "토요일",
+    "region": "전라/광주",
+    "courses": [
+      "하프",
+      "10K",
+      "5K"
+    ],
+    "location": "무안 낙지공원",
+    "websiteUrl": "http://https://mara1080.com/event/8f263431-f721-425d-b16a-e20727c3e11e",
+    "status": "접수중",
+    "isOverseas": false,
+    "host": "전국마라톤협회"
+  },
+  {
     "id": "race-overseas-2027-dushanbe-international-half-marathon",
     "title": "두샨베 국제 하프 마라톤",
     "date": "2027-04-17",
@@ -2846,6 +2947,23 @@
     "status": "접수마감",
     "isOverseas": false,
     "host": "한국장애인문화협회 등"
+  },
+  {
+    "id": "race-mgo-1345",
+    "title": "2027 송도이봉주 마라톤",
+    "date": "2027-04-18",
+    "dayOfWeek": "일요일",
+    "region": "경기/인천",
+    "courses": [
+      "하프",
+      "10K",
+      "5K"
+    ],
+    "location": "인천대학교 송도캠퍼스",
+    "websiteUrl": "http://runsongdo.co.kr",
+    "status": "접수예정",
+    "isOverseas": false,
+    "host": "인천광역시육상연맹"
   },
   {
     "id": "race-overseas-2026-nagano-marathon",
@@ -3115,6 +3233,22 @@
     "status": "접수중",
     "isOverseas": true,
     "host": "Jennifer Edwards"
+  },
+  {
+    "id": "race-mgo-1346",
+    "title": "제25회 울산커플마라톤",
+    "date": "2027-04-25",
+    "dayOfWeek": "일요일",
+    "region": "경상/대구/부산",
+    "courses": [
+      "10K",
+      "5K"
+    ],
+    "location": "울산대공원 남문광장",
+    "websiteUrl": "http://run.ksilbo.co.kr",
+    "status": "접수예정",
+    "isOverseas": false,
+    "host": "경상일보"
   },
   {
     "id": "race-overseas-2026-zurich-rock-n-roll-running-series-madrid",
@@ -3451,6 +3585,22 @@
     "host": "Mati Lilliallik"
   },
   {
+    "id": "race-mgo-1350",
+    "title": "2027 아산 이봉주 희망나눔 마라톤",
+    "date": "2027-05-16",
+    "dayOfWeek": "일요일",
+    "region": "충청/대전",
+    "courses": [
+      "10K",
+      "5K"
+    ],
+    "location": "선문대학교",
+    "websiteUrl": "http://sunmoonrun2027.imweb.me/",
+    "status": "접수마감",
+    "isOverseas": false,
+    "host": "주식회사 오소컴퍼니"
+  },
+  {
     "id": "race-overseas-2026-marat-n-de-santiago",
     "title": "산티아고 마라톤",
     "date": "2027-05-16",
@@ -3496,6 +3646,23 @@
     "status": "접수중",
     "isOverseas": true,
     "host": "Vasilis Syropoulos"
+  },
+  {
+    "id": "race-mgo-1349",
+    "title": "울산 런 페스타 (U-RUN)",
+    "date": "2027-05-16",
+    "dayOfWeek": "일요일",
+    "region": "경상/대구/부산",
+    "courses": [
+      "하프",
+      "10K",
+      "5K"
+    ],
+    "location": "울산 문수 국제양궁장",
+    "websiteUrl": "http://www.ulsanrunfesta.com",
+    "status": "접수예정",
+    "isOverseas": false,
+    "host": "울산문화방송(주)"
   },
   {
     "id": "race-overseas-2026-the-great-wall-marathon",
