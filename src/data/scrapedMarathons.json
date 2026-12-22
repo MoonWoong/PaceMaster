@@ -2799,7 +2799,7 @@
     ],
     "location": "인천대학교 송도캠퍼스",
     "websiteUrl": "http://runsongdo.co.kr",
-    "status": "접수예정",
+    "status": "접수중",
     "isOverseas": false,
     "host": "인천광역시육상연맹"
   },
@@ -3498,7 +3498,7 @@
     ],
     "location": "울산 문수 국제양궁장",
     "websiteUrl": "http://www.ulsanrunfesta.com",
-    "status": "접수예정",
+    "status": "접수중",
     "isOverseas": false,
     "host": "울산문화방송(주)"
   },
