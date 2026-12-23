@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { Flame, Award, Calendar, Sun, Moon, RefreshCw, CloudCheck } from 'lucide-react';
+import { Award, Calendar, Sun, Moon, RefreshCw, CloudCheck } from 'lucide-react';
 import { RegisteredRace } from '../types';
 import { calculateDDay, getTodayDateStr } from '../lib/marathonData';
 import { WeatherProvider, WeatherWidget, ThreeDayWeatherForecast } from './WeatherWidget';
@@ -52,8 +52,8 @@ export const Header: React.FC<HeaderProps> = ({
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-2.5 sm:gap-3">
           {/* Brand & Title */}
           <div className="flex items-center gap-2.5">
-            <div className="p-2 bg-gradient-to-br from-rose-800 to-rose-950 text-white rounded-xl shadow-md shadow-rose-950/20 flex items-center justify-center border border-rose-700/40">
-              <Flame className="w-5 h-5 sm:w-6 sm:h-6 text-amber-300" />
+            <div className="p-1.5 sm:p-2 bg-[#1C1C1A] rounded-xl shadow-md shadow-rose-950/20 flex items-center justify-center border border-rose-700/40 overflow-hidden">
+              <img src="/joyful-r-icon.png" alt="JOYFUL RUN" className="w-6 h-6 sm:w-7 sm:h-7 object-contain" draggable={false} />
             </div>
 
             <div>
