@@ -520,7 +520,7 @@ export default function App() {
           {/* Top Overview Section: Desktop 2-Column Split (Left 32% Poster + Profile | Right 68% Header + D-Day + KPIs + Analytics Deck) */}
           <div className="flex flex-col lg:flex-row lg:items-start lg:gap-7 xl:gap-8 mb-6">
             {/* Left Aside: 3:4 Joyful Run Crew Poster + Runner Profile Card (Desktop left column; Mobile placed below D-Day & KPI grid with collapsible poster) */}
-            <aside className="w-full lg:w-[32%] lg:shrink-0 mb-5 lg:mb-0 space-y-3 max-lg:order-4">
+            <aside className="w-full lg:w-[32%] lg:shrink-0 mb-5 lg:mb-0 space-y-3 max-lg:order-4 lg:sticky lg:top-4 lg:self-start">
               {/* Desktop Full 3:4 Poster */}
               <figure className="hidden lg:flex w-full flex-col rounded-3xl overflow-hidden border border-emerald-600/20 dark:border-stone-800 bg-white/95 dark:bg-stone-900/95 shadow-lg transition-colors">
                 <div className="p-0">

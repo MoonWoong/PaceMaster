@@ -487,86 +487,90 @@ export const WeeklyDistanceBarChart: React.FC<WeeklyDistanceBarChartProps> = ({
                   onMouseLeave={() => setHoveredDay(null)}
                   onClick={() => setSelectedDayDateStr(d.dateStr)}
                 >
-                  {/* Distance text on top of bar (only when run exists) */}
-                  {hasRun && (
-                    <div
-                      className={`mb-1.5 text-center transition-all ${
-                        isActive ? 'scale-110 -translate-y-1' : ''
-                      }`}
-                    >
-                      <span
-                        className={`inline-block px-1 sm:px-2 py-0.5 rounded-md border text-[10px] sm:text-xs font-black font-athletic shadow-2xs transition-all ${
-                          isActive
-                            ? 'bg-emerald-600 text-white border-emerald-500 ring-2 ring-emerald-400/40'
-                            : 'bg-white dark:bg-stone-800 border-emerald-600/30 dark:border-stone-700 text-emerald-900 dark:text-emerald-300'
-                        }`}
-                      >
-                        {d.totalDistanceKm.toFixed(1)}
-                        <span className="text-[9px] font-normal hidden sm:inline ml-0.5">k</span>
-                      </span>
-                    </div>
-                  )}
-
-                  {/* Vertical Bar Graphic (rest days show only '휴식' label without empty bar box) */}
-                  <div className="w-full max-w-[48px] flex items-end justify-center h-full max-h-[140px] sm:max-h-[160px]">
-                    {hasRun && d.hasZoneData ? (
-                      (() => {
-                        const segPcts = computeAdjustedZonePcts(d.zoneSeconds, d.zoneTotalSeconds);
-                        const daySummaryTitle = ZONE_KEYS.map((k, idx) =>
-                          d.zoneSeconds[k] > 0
-                            ? `Z${idx + 1} ${ZONE_SHORT_LABELS[idx]} ${formatZoneDuration(d.zoneSeconds[k])}`
-                            : null
-                        )
-                          .filter(Boolean)
-                          .join(' · ');
-
-                        return (
-                          <div
-                            style={{ height: `${heightPct}%` }}
-                            title={daySummaryTitle}
-                            className={`w-full rounded-t-xl transition-all duration-300 ease-out relative overflow-hidden flex flex-col-reverse shadow-sm ${
-                              d.isToday ? 'shadow-md border-t-2 border-emerald-400' : ''
-                            } ${
-                              isActive
-                                ? 'ring-2 ring-emerald-500 scale-[1.04]'
-                                : isHovered
-                                  ? 'ring-1 ring-emerald-400/60'
-                                  : ''
-                            }`}
-                          >
-                            {ZONE_KEYS.map((k, idx) => {
-                              const sec = d.zoneSeconds[k];
-                              const pct = segPcts[idx];
-                              if (sec <= 0 || pct <= 0) return null;
-                              const exactPct = Math.round((sec / d.zoneTotalSeconds) * 100);
-                              return (
-                                <div
-                                  key={k}
-                                  style={{
-                                    height: `${pct}%`,
-                                    backgroundColor: hrZones[idx]?.color,
-                                  }}
-                                  title={`Z${idx + 1} ${ZONE_SHORT_LABELS[idx]}: ${formatZoneDuration(sec)} (${exactPct}%)`}
-                                  className="w-full shrink-0"
-                                />
-                              );
-                            })}
-                            {/* Top highlight cap */}
-                            <div className="pointer-events-none absolute top-0 inset-x-0 h-1.5 rounded-t-xl bg-white/30" />
-                          </div>
-                        );
-                      })()
-                    ) : hasRun ? (
+                  {/* Plot area: height equals the 0km~chartMaxY grid lines; bar height uses the grid scale and the distance badge is attached to the bar top */}
+                  <div className="relative w-full flex-1 min-h-0 flex items-end justify-center">
+                    {hasRun ? (
                       <div
                         style={{ height: `${heightPct}%` }}
-                        className={`w-full rounded-t-xl transition-all duration-300 ease-out relative ${
-                          d.isToday
-                            ? 'bg-gradient-to-t from-[#881337] via-[#16a34a] to-[#22c55e] shadow-md border-t-2 border-emerald-400'
-                            : 'bg-gradient-to-t from-[#881337] via-[#15803d] to-[#4ade80] hover:from-[#991b1b] hover:via-[#16a34a] hover:to-[#86efac] shadow-sm'
-                        } ${isActive ? 'ring-2 ring-emerald-500 scale-[1.04]' : isHovered ? 'ring-1 ring-emerald-400/60' : ''}`}
+                        className="relative w-full max-w-[48px] mx-auto flex items-end justify-center"
                       >
-                        {/* Top highlight cap */}
-                        <div className="absolute top-0 inset-x-0 h-1.5 rounded-t-xl bg-white/40" />
+                        {/* Distance badge: sits directly above the bar top */}
+                        <div
+                          className={`absolute bottom-full left-1/2 -translate-x-1/2 mb-1.5 text-center transition-all ${
+                            isActive ? 'scale-110 -translate-y-1' : ''
+                          }`}
+                        >
+                          <span
+                            className={`inline-block px-1 sm:px-2 py-0.5 rounded-md border text-[10px] sm:text-xs font-black font-athletic shadow-2xs transition-all ${
+                              isActive
+                                ? 'bg-emerald-600 text-white border-emerald-500 ring-2 ring-emerald-400/40'
+                                : 'bg-white dark:bg-stone-800 border-emerald-600/30 dark:border-stone-700 text-emerald-900 dark:text-emerald-300'
+                            }`}
+                          >
+                            {d.totalDistanceKm.toFixed(1)}
+                            <span className="text-[9px] font-normal hidden sm:inline ml-0.5">k</span>
+                          </span>
+                        </div>
+
+                        {/* Vertical Bar Graphic (fills the heightPct container) */}
+                        {d.hasZoneData ? (
+                          (() => {
+                            const segPcts = computeAdjustedZonePcts(d.zoneSeconds, d.zoneTotalSeconds);
+                            const daySummaryTitle = ZONE_KEYS.map((k, idx) =>
+                              d.zoneSeconds[k] > 0
+                                ? `Z${idx + 1} ${ZONE_SHORT_LABELS[idx]} ${formatZoneDuration(d.zoneSeconds[k])}`
+                                : null
+                            )
+                              .filter(Boolean)
+                              .join(' · ');
+
+                            return (
+                              <div
+                                title={daySummaryTitle}
+                                className={`w-full h-full rounded-t-xl transition-all duration-300 ease-out relative overflow-hidden flex flex-col-reverse shadow-sm ${
+                                  d.isToday ? 'shadow-md border-t-2 border-emerald-400' : ''
+                                } ${
+                                  isActive
+                                    ? 'ring-2 ring-emerald-500 scale-[1.04]'
+                                    : isHovered
+                                      ? 'ring-1 ring-emerald-400/60'
+                                      : ''
+                                }`}
+                              >
+                                {ZONE_KEYS.map((k, idx) => {
+                                  const sec = d.zoneSeconds[k];
+                                  const pct = segPcts[idx];
+                                  if (sec <= 0 || pct <= 0) return null;
+                                  const exactPct = Math.round((sec / d.zoneTotalSeconds) * 100);
+                                  return (
+                                    <div
+                                      key={k}
+                                      style={{
+                                        height: `${pct}%`,
+                                        backgroundColor: hrZones[idx]?.color,
+                                      }}
+                                      title={`Z${idx + 1} ${ZONE_SHORT_LABELS[idx]}: ${formatZoneDuration(sec)} (${exactPct}%)`}
+                                      className="w-full shrink-0"
+                                    />
+                                  );
+                                })}
+                                {/* Top highlight cap */}
+                                <div className="pointer-events-none absolute top-0 inset-x-0 h-1.5 rounded-t-xl bg-white/30" />
+                              </div>
+                            );
+                          })()
+                        ) : (
+                          <div
+                            className={`w-full h-full rounded-t-xl transition-all duration-300 ease-out relative ${
+                              d.isToday
+                                ? 'bg-gradient-to-t from-[#881337] via-[#16a34a] to-[#22c55e] shadow-md border-t-2 border-emerald-400'
+                                : 'bg-gradient-to-t from-[#881337] via-[#15803d] to-[#4ade80] hover:from-[#991b1b] hover:via-[#16a34a] hover:to-[#86efac] shadow-sm'
+                            } ${isActive ? 'ring-2 ring-emerald-500 scale-[1.04]' : isHovered ? 'ring-1 ring-emerald-400/60' : ''}`}
+                          >
+                            {/* Top highlight cap */}
+                            <div className="absolute top-0 inset-x-0 h-1.5 rounded-t-xl bg-white/40" />
+                          </div>
+                        )}
                       </div>
                     ) : (
                       <span className="pb-1.5 text-[10px] sm:text-[11px] font-medium text-stone-600 dark:text-stone-400">

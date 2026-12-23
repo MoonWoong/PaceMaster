@@ -51,14 +51,14 @@ export const Header: React.FC<HeaderProps> = ({
       <header className="w-full glass-panel rounded-2xl p-3 sm:p-4 mb-4 border border-emerald-700/20 dark:border-emerald-500/25 shadow-md">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-2.5 sm:gap-3">
           {/* Brand & Title */}
-          <div className="flex items-center gap-2.5">
-            <div className="p-1.5 sm:p-2 bg-[#1C1C1A] rounded-xl shadow-md shadow-rose-950/20 flex items-center justify-center border border-rose-700/40 overflow-hidden">
-              <img src="/joyful-r-icon.png" alt="JOYFUL RUN" className="w-6 h-6 sm:w-7 sm:h-7 object-contain" draggable={false} />
+          <div className="flex items-center gap-2.5 shrink-0">
+            <div className="shrink-0 p-1.5 sm:p-2 bg-[#1C1C1A] rounded-xl shadow-md shadow-rose-950/20 flex items-center justify-center border border-rose-700/40 overflow-hidden">
+              <img src="/joyful-r-icon.png" alt="JOYFUL RUN" className="w-6 h-6 sm:w-7 sm:h-7 object-contain shrink-0" draggable={false} />
             </div>
 
             <div>
               <div className="flex items-center gap-2">
-                <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight text-stone-900 dark:text-stone-100 font-athletic">
+                <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight text-stone-900 dark:text-stone-100 font-athletic whitespace-nowrap">
                   PACEMASTER
                 </h1>
               </div>
