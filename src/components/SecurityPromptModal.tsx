@@ -5,7 +5,7 @@ import {
   registerSecurityPromptListener,
   unregisterSecurityPromptListener,
   resolveSecurityPrompt,
-  RUNNER_SECURITY_KEY,
+  verifySecurityKeyInput,
 } from '../lib/security';
 
 export const SecurityPromptModal: React.FC = () => {
@@ -31,18 +31,29 @@ export const SecurityPromptModal: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    if (isOpen) {
-      setTimeout(() => {
-        inputRef.current?.focus();
-      }, 100);
-    }
+    if (!isOpen) return;
+    const focusTimer = setTimeout(() => {
+      inputRef.current?.focus();
+    }, 100);
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setIsOpen(false);
+        void resolveSecurityPrompt(null);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      clearTimeout(focusTimer);
+      window.removeEventListener('keydown', handleKeyDown);
+    };
   }, [isOpen]);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (inputKey === RUNNER_SECURITY_KEY) {
+    const isValid = await verifySecurityKeyInput(inputKey);
+    if (isValid) {
       setIsOpen(false);
-      resolveSecurityPrompt(inputKey);
+      await resolveSecurityPrompt(inputKey);
     } else {
       setErrorMsg('비밀번호가 일치하지 않습니다. (입력값 오류)');
       inputRef.current?.focus();
@@ -52,7 +63,7 @@ export const SecurityPromptModal: React.FC = () => {
 
   const handleCancel = () => {
     setIsOpen(false);
-    resolveSecurityPrompt(null);
+    void resolveSecurityPrompt(null);
   };
 
   if (!isOpen) return null;

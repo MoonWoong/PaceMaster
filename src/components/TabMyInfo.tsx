@@ -31,6 +31,7 @@ import {
 import { PhysicalInfo, RunningShoe, RegisteredRace, ShoeCategory, TrainingSession } from '../types';
 import { calculateDDay, getTodayDateStr } from '../lib/marathonData';
 import { verifyRunnerSecurityKey } from '../lib/security';
+import { formatPace } from '../lib/vdot';
 import { ShoePhotoThumb, ShoePhotoPicker } from './ShoePhoto';
 
 interface TabMyInfoProps {
@@ -92,7 +93,7 @@ export const TabMyInfo: React.FC<TabMyInfoProps> = ({
   }, [physicalInfo?.height, physicalInfo?.weight, physicalInfo?.age, physicalInfo?.birthYear, isPhysicalTouched, currentYear]);
 
   // Shoes State
-  const [selectedShoeCategory, setSelectedShoeCategory] = useState<string>('데일리');
+  const [selectedShoeCategory, setSelectedShoeCategory] = useState<string>('전체');
   const [shoeStatusFilter, setShoeStatusFilter] = useState<'all' | 'needs_replacement' | 'safe'>('all');
   const [shoeSortBy, setShoeSortBy] = useState<'urgent_first' | 'mileage_desc' | 'wear_pct_desc' | 'recent_worn' | 'name_asc'>('urgent_first');
   const [shoeSearchQuery, setShoeSearchQuery] = useState<string>('');
@@ -311,7 +312,7 @@ export const TabMyInfo: React.FC<TabMyInfoProps> = ({
     return 10.0;
   };
 
-  // Auto calculate average pace from time and course (supports custom distance)
+  // Auto calculate average pace from time and course (unified with formatPace floor logic)
   const autoCalcPace = (timeStr: string, course: string, customKm?: number | string): string => {
     if (!timeStr || !timeStr.trim()) return '';
     const parts = timeStr.trim().split(':').map((p) => parseFloat(p) || 0);
@@ -322,10 +323,8 @@ export const TabMyInfo: React.FC<TabMyInfoProps> = ({
     if (totalSec <= 0) return '';
     const dist = getCourseDistanceKm(course, customKm);
     if (dist <= 0) return '';
-    const paceSec = Math.round(totalSec / dist);
-    const min = Math.floor(paceSec / 60);
-    const sec = paceSec % 60;
-    return `${min}'${sec < 10 ? '0' : ''}${sec}"`;
+    const pace = formatPace(totalSec / dist);
+    return pace === "-'--\"" ? '' : pace;
   };
 
   // Open Add Race Modal for Upcoming / History
@@ -814,12 +813,19 @@ export const TabMyInfo: React.FC<TabMyInfoProps> = ({
         </div>
 
         <form onSubmit={handleSavePhysical}>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-4">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-4 items-start">
             <div>
-              <label className="block text-xs font-semibold text-stone-700 dark:text-stone-300 mb-1.5">
-                신장 (키 cm)
-              </label>
+              <div className="min-h-[24px] flex items-center mb-1.5">
+                <label
+                  htmlFor="runner-height-input"
+                  className="block text-xs font-semibold text-stone-700 dark:text-stone-300"
+                >
+                  신장 (키 cm)
+                </label>
+              </div>
               <input
+                id="runner-height-input"
+                name="height"
                 type="number"
                 step="0.1"
                 value={height}
@@ -834,10 +840,17 @@ export const TabMyInfo: React.FC<TabMyInfoProps> = ({
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-stone-700 dark:text-stone-300 mb-1.5">
-                체중 (몸무게 kg)
-              </label>
+              <div className="min-h-[24px] flex items-center mb-1.5">
+                <label
+                  htmlFor="runner-weight-input"
+                  className="block text-xs font-semibold text-stone-700 dark:text-stone-300"
+                >
+                  체중 (몸무게 kg)
+                </label>
+              </div>
               <input
+                id="runner-weight-input"
+                name="weight"
                 type="number"
                 step="0.1"
                 value={weight}
@@ -852,17 +865,22 @@ export const TabMyInfo: React.FC<TabMyInfoProps> = ({
             </div>
 
             <div>
-              <div className="flex items-center justify-between mb-1.5">
-                <label className="block text-xs font-semibold text-stone-700 dark:text-stone-300">
+              <div className="min-h-[24px] flex items-center justify-between gap-2 mb-1.5">
+                <label
+                  htmlFor="runner-birthyear-input"
+                  className="block text-xs font-semibold text-stone-700 dark:text-stone-300"
+                >
                   생년 (출생년도)
                 </label>
                 {parsedBirthYear >= 1920 && parsedBirthYear <= currentYear && (
-                  <span className="text-[11px] font-bold text-emerald-800 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/60 px-2 py-0.5 rounded-md border border-emerald-300 dark:border-emerald-700">
+                  <span className="text-[11px] font-bold text-emerald-800 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/60 px-2 py-0.5 rounded-md border border-emerald-300 dark:border-emerald-700 leading-none">
                     만 {calculatedAge}세
                   </span>
                 )}
               </div>
               <input
+                id="runner-birthyear-input"
+                name="birthYear"
                 type="number"
                 min="1920"
                 max={currentYear}
@@ -1096,11 +1114,17 @@ export const TabMyInfo: React.FC<TabMyInfoProps> = ({
 
             {/* Sort Options */}
             <div className="flex items-center gap-2 self-end sm:self-auto flex-shrink-0">
-              <div className="flex items-center gap-1.5 text-xs text-stone-500 dark:text-stone-400 font-medium">
+              <label
+                htmlFor="shoe-sort-select"
+                className="flex items-center gap-1.5 text-xs text-stone-600 dark:text-stone-300 font-medium"
+              >
                 <SlidersHorizontal className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" />
                 <span>정렬:</span>
-              </div>
+              </label>
               <select
+                id="shoe-sort-select"
+                name="shoeSortBy"
+                aria-label="러닝화 정렬 기준"
                 value={shoeSortBy}
                 onChange={(e) => setShoeSortBy(e.target.value as any)}
                 className="bg-white dark:bg-stone-850 border border-stone-300 dark:border-stone-750 rounded-xl px-2.5 py-1.5 text-xs text-stone-800 dark:text-stone-200 font-medium focus:outline-none focus:border-emerald-600 cursor-pointer shadow-2xs"
@@ -1114,89 +1138,100 @@ export const TabMyInfo: React.FC<TabMyInfoProps> = ({
             </div>
           </div>
 
-          {/* Category & Status Filter Tabs */}
-          <div className="flex items-center gap-1.5 p-1.5 bg-stone-100 dark:bg-stone-850 rounded-xl border border-stone-200 dark:border-stone-750 overflow-x-auto scrollbar-none">
+          {/* Separated Status & Category Filter Groups */}
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-2">
             {/* Status quick filters */}
-            <button
-              type="button"
-              onClick={() => setShoeStatusFilter('all')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-all cursor-pointer ${
-                shoeStatusFilter === 'all'
-                  ? 'bg-emerald-600 text-white shadow-2xs font-bold'
-                  : 'text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-stone-100 hover:bg-stone-200/60 dark:hover:bg-stone-800'
-              }`}
+            <div
+              role="group"
+              aria-label="러닝화 상태 필터"
+              className="flex items-center gap-1.5 p-1.5 bg-stone-100 dark:bg-stone-850 rounded-xl border border-stone-200 dark:border-stone-750 overflow-x-auto scrollbar-none"
             >
-              전체 ({shoes.length})
-            </button>
+              <button
+                type="button"
+                onClick={() => setShoeStatusFilter('all')}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-all cursor-pointer ${
+                  shoeStatusFilter === 'all'
+                    ? 'bg-emerald-700 text-white shadow-2xs font-bold'
+                    : 'text-stone-700 dark:text-stone-300 hover:text-stone-900 dark:hover:text-stone-100 hover:bg-stone-200/60 dark:hover:bg-stone-800'
+                }`}
+              >
+                전체 ({shoes.length})
+              </button>
 
-            <button
-              type="button"
-              onClick={() => setShoeStatusFilter('needs_replacement')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-all cursor-pointer flex items-center gap-1 ${
-                shoeStatusFilter === 'needs_replacement'
-                  ? 'bg-rose-900 dark:bg-rose-700 text-white shadow-2xs font-bold'
-                  : 'text-rose-900 dark:text-rose-400 hover:text-rose-950 dark:hover:text-rose-300 hover:bg-rose-100/70 dark:hover:bg-rose-950/60 font-semibold'
-              }`}
-            >
-              <AlertTriangle className="w-3 h-3 text-rose-300" />
-              <span>교체 대상 ({shoeMetrics.urgentCount})</span>
-            </button>
+              <button
+                type="button"
+                onClick={() => setShoeStatusFilter('needs_replacement')}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-all cursor-pointer flex items-center gap-1 ${
+                  shoeStatusFilter === 'needs_replacement'
+                    ? 'bg-rose-900 dark:bg-rose-700 text-white shadow-2xs font-bold'
+                    : 'text-rose-900 dark:text-rose-400 hover:text-rose-950 dark:hover:text-rose-300 hover:bg-rose-100/70 dark:hover:bg-rose-950/60 font-semibold'
+                }`}
+              >
+                <AlertTriangle className="w-3 h-3 text-rose-500 dark:text-rose-300" />
+                <span>교체 대상 ({shoeMetrics.urgentCount})</span>
+              </button>
 
-            <button
-              type="button"
-              onClick={() => setShoeStatusFilter('safe')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-all cursor-pointer ${
-                shoeStatusFilter === 'safe'
-                  ? 'bg-emerald-700 dark:bg-emerald-600 text-white shadow-2xs font-bold'
-                  : 'text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-stone-100 hover:bg-stone-200/60 dark:hover:bg-stone-800'
-              }`}
-            >
-              정상·양호 ({shoeMetrics.safeCount})
-            </button>
-
-            <div className="h-4 w-px bg-stone-300 dark:bg-stone-700 mx-1 flex-shrink-0" />
+              <button
+                type="button"
+                onClick={() => setShoeStatusFilter('safe')}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-all cursor-pointer ${
+                  shoeStatusFilter === 'safe'
+                    ? 'bg-emerald-700 dark:bg-emerald-600 text-white shadow-2xs font-bold'
+                    : 'text-stone-700 dark:text-stone-300 hover:text-stone-900 dark:hover:text-stone-100 hover:bg-stone-200/60 dark:hover:bg-stone-800'
+                }`}
+              >
+                정상·양호 ({shoeMetrics.safeCount})
+              </button>
+            </div>
 
             {/* Category tabs */}
-            <button
-              type="button"
-              onClick={() => setSelectedShoeCategory('전체')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-all cursor-pointer flex items-center gap-1.5 ${
-                selectedShoeCategory === '전체'
-                  ? 'bg-white dark:bg-stone-800 text-emerald-900 dark:text-emerald-300 font-bold border border-emerald-400 dark:border-emerald-600 shadow-2xs'
-                  : 'text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-stone-100 hover:bg-stone-200/60 dark:hover:bg-stone-800'
-              }`}
+            <div
+              role="group"
+              aria-label="러닝화 용도 분류 필터"
+              className="flex items-center gap-1.5 p-1.5 bg-stone-100 dark:bg-stone-850 rounded-xl border border-stone-200 dark:border-stone-750 overflow-x-auto scrollbar-none"
             >
-              <span>전체 분류</span>
-              <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-mono ${
-                selectedShoeCategory === '전체' ? 'bg-emerald-100 dark:bg-emerald-950/80 text-emerald-900 dark:text-emerald-300 font-bold' : 'bg-stone-200 dark:bg-stone-700 text-stone-600 dark:text-stone-300'
-              }`}>
-                {shoes.length}
-              </span>
-            </button>
+              <button
+                type="button"
+                onClick={() => setSelectedShoeCategory('전체')}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-all cursor-pointer flex items-center gap-1.5 ${
+                  selectedShoeCategory === '전체'
+                    ? 'bg-white dark:bg-stone-800 text-emerald-900 dark:text-emerald-300 font-bold border border-emerald-500 dark:border-emerald-600 shadow-2xs'
+                    : 'text-stone-700 dark:text-stone-300 hover:text-stone-900 dark:hover:text-stone-100 hover:bg-stone-200/60 dark:hover:bg-stone-800'
+                }`}
+              >
+                <span>전체 분류</span>
+                <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-mono ${
+                  selectedShoeCategory === '전체' ? 'bg-emerald-100 dark:bg-emerald-950/80 text-emerald-900 dark:text-emerald-300 font-bold' : 'bg-stone-200 dark:bg-stone-700 text-stone-700 dark:text-stone-300'
+                }`}>
+                  {shoes.length}
+                </span>
+              </button>
 
-            {shoeCategories.filter((c) => c !== '전체').map((cat) => {
-              const count = shoes.filter((s) => s.category === cat).length;
-              if (count === 0) return null;
-              const isSelected = selectedShoeCategory === cat;
-              return (
-                <button
-                  key={cat}
-                  onClick={() => setSelectedShoeCategory(isSelected ? '전체' : cat)}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-all cursor-pointer flex items-center gap-1.5 ${
-                    isSelected
-                      ? 'bg-white dark:bg-stone-800 text-emerald-900 dark:text-emerald-300 font-bold border border-emerald-400 dark:border-emerald-600 shadow-2xs'
-                      : 'text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-stone-100 hover:bg-stone-200/60 dark:hover:bg-stone-800'
-                  }`}
-                >
-                  <span>{cat}</span>
-                  <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-mono ${
-                    isSelected ? 'bg-emerald-100 dark:bg-emerald-950/80 text-emerald-900 dark:text-emerald-300 font-bold' : 'bg-stone-200 dark:bg-stone-700 text-stone-600 dark:text-stone-300'
-                  }`}>
-                    {count}
-                  </span>
-                </button>
-              );
-            })}
+              {shoeCategories.filter((c) => c !== '전체').map((cat) => {
+                const count = shoes.filter((s) => s.category === cat).length;
+                if (count === 0) return null;
+                const isSelected = selectedShoeCategory === cat;
+                return (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => setSelectedShoeCategory(isSelected ? '전체' : cat)}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-all cursor-pointer flex items-center gap-1.5 ${
+                      isSelected
+                        ? 'bg-white dark:bg-stone-800 text-emerald-900 dark:text-emerald-300 font-bold border border-emerald-500 dark:border-emerald-600 shadow-2xs'
+                        : 'text-stone-700 dark:text-stone-300 hover:text-stone-900 dark:hover:text-stone-100 hover:bg-stone-200/60 dark:hover:bg-stone-800'
+                    }`}
+                  >
+                    <span>{cat}</span>
+                    <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-mono ${
+                      isSelected ? 'bg-emerald-100 dark:bg-emerald-950/80 text-emerald-900 dark:text-emerald-300 font-bold' : 'bg-stone-200 dark:bg-stone-700 text-stone-700 dark:text-stone-300'
+                    }`}>
+                      {count}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
         </div>
 

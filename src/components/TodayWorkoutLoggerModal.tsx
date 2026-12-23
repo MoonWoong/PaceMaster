@@ -30,6 +30,7 @@ import {
   IntegratedWorkoutAnalysis,
 } from '../lib/integratedSessionAnalytics';
 import { formatPace } from '../lib/vdot';
+import { verifyRunnerSecurityKey } from '../lib/security';
 
 interface TodayWorkoutLoggerModalProps {
   isOpen: boolean;
@@ -190,6 +191,12 @@ export const TodayWorkoutLoggerModal: React.FC<TodayWorkoutLoggerModalProps> = (
       goals,
       shoes
     );
+
+    const authorized = await verifyRunnerSecurityKey('오늘의 러닝 훈련 기록 등록');
+    if (!authorized) {
+      setIsSubmitting(false);
+      return;
+    }
 
     try {
       await onSaveSession(newSessionData);

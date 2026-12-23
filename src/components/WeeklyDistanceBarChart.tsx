@@ -254,15 +254,22 @@ export const WeeklyDistanceBarChart: React.FC<WeeklyDistanceBarChartProps> = ({
     return list;
   }, [sessions, referenceDate, viewMode]);
 
-  // Aggregate Metrics for the 7 Days
+  // Aggregate Metrics for the 7 Days (excludes future days in calendarWeek rest count)
   const summary = useMemo(() => {
     let totalDist = 0;
     let totalSec = 0;
     let activeDaysCount = 0;
+    let elapsedDaysCount = 0;
     let maxDayDist = 0;
     let maxDayLabel = '';
 
+    const todayKey = `${referenceDate.getFullYear()}-${String(referenceDate.getMonth() + 1).padStart(2, '0')}-${String(referenceDate.getDate()).padStart(2, '0')}`;
+
     for (const d of daysData) {
+      const isFutureDay = viewMode === 'calendarWeek' && d.dateStr > todayKey;
+      if (!isFutureDay) {
+        elapsedDaysCount++;
+      }
       totalDist += d.totalDistanceKm;
       totalSec += d.totalSeconds;
       if (d.totalDistanceKm > 0) {
@@ -274,7 +281,8 @@ export const WeeklyDistanceBarChart: React.FC<WeeklyDistanceBarChartProps> = ({
       }
     }
 
-    const avgDailyDist = totalDist > 0 ? (totalDist / 7).toFixed(1) : '0.0';
+    const effectiveDays = Math.max(1, elapsedDaysCount);
+    const avgDailyDist = totalDist > 0 ? (totalDist / effectiveDays).toFixed(1) : '0.0';
     const overallPace =
       totalDist > 0 && totalSec > 0 ? formatPace(totalSec / totalDist) : "-'--\"";
 
@@ -283,13 +291,14 @@ export const WeeklyDistanceBarChart: React.FC<WeeklyDistanceBarChartProps> = ({
       totalSec,
       totalTimeFormatted: formatSecondsToTime(totalSec, true),
       activeDaysCount,
-      restDaysCount: 7 - activeDaysCount,
+      elapsedDaysCount: effectiveDays,
+      restDaysCount: Math.max(0, effectiveDays - activeDaysCount),
       avgDailyDist,
       overallPace,
       maxDayDist,
       maxDayLabel,
     };
-  }, [daysData]);
+  }, [daysData, referenceDate, viewMode]);
 
 
   // Max value for chart Y-axis scale (minimum 15km to look balanced)
@@ -321,11 +330,15 @@ export const WeeklyDistanceBarChart: React.FC<WeeklyDistanceBarChartProps> = ({
           <div>
             <div className="flex items-center gap-2">
               <h2 className="text-base sm:text-lg font-bold text-stone-900 dark:text-white font-athletic">
-                최근 7일간 훈련 마일리지 대시보드
+                {viewMode === 'calendarWeek'
+                  ? '이번 주(월~일) 훈련 마일리지 대시보드'
+                  : '최근 7일간 훈련 마일리지 대시보드'}
               </h2>
             </div>
             <p className="text-xs text-stone-600 dark:text-stone-300">
-              최근 7일 일별 거리와 심박존
+              {viewMode === 'calendarWeek'
+                ? '이번 주(월~일) 일별 거리와 심박존'
+                : '최근 7일 일별 거리와 심박존'}
             </p>
           </div>
         </div>
@@ -364,8 +377,8 @@ export const WeeklyDistanceBarChart: React.FC<WeeklyDistanceBarChartProps> = ({
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3 mb-6 relative z-10">
         {/* Total Distance Card */}
         <div className="p-3 sm:p-3.5 rounded-xl bg-stone-50/90 dark:bg-stone-850/90 border border-stone-200 dark:border-stone-800 shadow-xs relative overflow-hidden">
-          <div className="flex items-center justify-between text-[11px] text-stone-500 dark:text-stone-400 mb-1">
-            <span>7일간 총 러닝 거리</span>
+          <div className="flex items-center justify-between text-[11px] text-stone-600 dark:text-stone-400 mb-1">
+            <span>{viewMode === 'calendarWeek' ? '이번 주 총 러닝 거리' : '7일간 총 러닝 거리'}</span>
             <Footprints className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" />
           </div>
           <div className="flex items-baseline gap-1.5">
@@ -408,8 +421,10 @@ export const WeeklyDistanceBarChart: React.FC<WeeklyDistanceBarChartProps> = ({
             </span>
             <span className="text-xs font-bold text-amber-800 dark:text-amber-400">일 러닝</span>
           </div>
-          <div className="text-[10px] text-stone-500 dark:text-stone-400 mt-0.5">
-            휴식 {summary.restDaysCount}일 / 총 7일
+          <div className="text-[10px] text-stone-600 dark:text-stone-400 mt-0.5">
+            {viewMode === 'calendarWeek' && summary.elapsedDaysCount < 7
+              ? `휴식 ${summary.restDaysCount}일 / 경과 ${summary.elapsedDaysCount}일`
+              : `휴식 ${summary.restDaysCount}일 / 총 7일`}
           </div>
         </div>
 
@@ -442,21 +457,21 @@ export const WeeklyDistanceBarChart: React.FC<WeeklyDistanceBarChartProps> = ({
 
         {/* Vertical Bars Flex Layout */}
         <div className="relative pt-6 pb-2">
-          {/* Subtle horizontal grid lines */}
-          <div className="absolute inset-x-0 top-6 bottom-10 flex flex-col justify-between pointer-events-none opacity-25">
-            <div className="w-full border-b border-dashed border-emerald-700 text-[10px] text-emerald-800 pr-1 text-right">
+          {/* Subtle horizontal grid lines aligned strictly with bar plot area (above 52px x-axis labels + 8px pb-2) */}
+          <div className="absolute inset-x-0 top-6 bottom-[60px] flex flex-col justify-between pointer-events-none">
+            <div className="w-full border-b border-dashed border-emerald-700/25 dark:border-emerald-400/25 text-[10px] font-mono text-emerald-800/70 dark:text-emerald-300/70 pr-0.5 text-right leading-none pb-0.5">
               {chartMaxY}km
             </div>
-            <div className="w-full border-b border-dashed border-stone-400 text-[10px] text-stone-500 pr-1 text-right">
+            <div className="w-full border-b border-dashed border-stone-400/30 dark:border-stone-600/40 text-[10px] font-mono text-stone-500/80 dark:text-stone-400/80 pr-0.5 text-right leading-none pb-0.5">
               {(chartMaxY / 2).toFixed(0)}km
             </div>
-            <div className="w-full border-b border-stone-400 text-[10px] text-stone-500 pr-1 text-right">
+            <div className="w-full border-b border-stone-400/35 dark:border-stone-600/50 text-[10px] font-mono text-stone-500/80 dark:text-stone-400/80 pr-0.5 text-right leading-none pb-0.5">
               0km
             </div>
           </div>
 
-          {/* 7 Bars Grid */}
-          <div className="grid grid-cols-7 gap-1.5 sm:gap-4 items-end h-48 sm:h-56 relative z-10 px-1 sm:px-3">
+          {/* 7 Bars Grid (right padding reserves clean gutter for Y-axis scale labels on mobile & desktop) */}
+          <div className="grid grid-cols-7 gap-1 sm:gap-3.5 items-end h-48 sm:h-56 relative z-10 pl-0.5 pr-8 sm:pl-2 sm:pr-10">
             {daysData.map((d) => {
               const heightPct =
                 chartMaxY > 0 ? Math.min(100, Math.max(6, (d.totalDistanceKm / chartMaxY) * 100)) : 6;
@@ -554,7 +569,7 @@ export const WeeklyDistanceBarChart: React.FC<WeeklyDistanceBarChartProps> = ({
                         <div className="absolute top-0 inset-x-0 h-1.5 rounded-t-xl bg-white/40" />
                       </div>
                     ) : (
-                      <span className="pb-1.5 text-[10px] sm:text-[11px] font-medium text-stone-400 dark:text-stone-500">
+                      <span className="pb-1.5 text-[10px] sm:text-[11px] font-medium text-stone-600 dark:text-stone-400">
                         휴식
                       </span>
                     )}
@@ -610,7 +625,7 @@ export const WeeklyDistanceBarChart: React.FC<WeeklyDistanceBarChartProps> = ({
               </span>
             ))}
           </div>
-          <span className="text-[10px] text-stone-400 dark:text-stone-500 hidden sm:inline">
+          <span className="text-[10px] text-stone-600 dark:text-stone-400 hidden sm:inline">
             TCX 심박존 기록 시 막대 내부 표시
           </span>
         </div>

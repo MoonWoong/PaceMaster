@@ -22,7 +22,7 @@ import { calculateHeartRateZones, formatPace, parseTimeToSeconds } from '../lib/
 import { computeHrDriftPoints, HrDriftPoint } from '../lib/hrDrift';
 
 const HR_ZONE_KEYS: (keyof HrZoneSeconds)[] = ['z1', 'z2', 'z3', 'z4', 'z5'];
-const HR_ZONE_SHORT_LABELS = ['회복', '유산소', '템포', '역치', '무산소'];
+const HR_ZONE_SHORT_LABELS = ['회복', '유산소', '템포', '역치', '최대'];
 
 function formatZoneHm(totalSeconds: number): string {
   const sec = Math.max(0, Math.round(totalSeconds));
@@ -1029,12 +1029,12 @@ export const HeartRateTrendAnalytics: React.FC<HeartRateTrendAnalyticsProps> = (
               <Heart className="w-5 h-5 text-rose-300 animate-pulse" />
             </div>
             <div>
-              <h3 className="text-base sm:text-lg font-bold text-stone-900 dark:text-white flex items-center gap-2 flex-wrap">
+              <h2 className="text-base sm:text-lg font-bold text-stone-900 dark:text-white flex items-center gap-2 flex-wrap">
                 <span>페이스별 심박 흐름 & 유산소 효율 분석</span>
                 <span className="text-[10px] px-2.5 py-0.5 rounded-full bg-rose-100 dark:bg-rose-950/80 text-rose-900 dark:text-rose-300 border border-rose-300 dark:border-rose-800 font-bold font-athletic">
                   Cardiac Efficiency
                 </span>
-              </h3>
+              </h2>
               <p className="text-xs text-stone-600 dark:text-stone-400">
                 기록된 훈련 데이터를 바탕으로 페이스 구간별 심박수 추이와 유산소 엔진 효율(EF 지수)을 분석합니다.
               </p>

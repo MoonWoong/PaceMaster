@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect, Suspense } from 'react';
+import React, { useState, useMemo, useEffect, useRef, Suspense } from 'react';
 import {
   Activity,
   Heart,
@@ -147,6 +147,8 @@ export const TabRunningRecords: React.FC<TabRunningRecordsProps> = ({
   // Garmin TCX Upload Modal State
   const [isTcxModalOpen, setIsTcxModalOpen] = useState(false);
   const [pendingTcxFile, setPendingTcxFile] = useState<File | null>(null);
+  const csvFileInputRef = useRef<HTMLInputElement | null>(null);
+  const tcxFileInputRef = useRef<HTMLInputElement | null>(null);
 
   // Weekly Training Plan Customization State
   const [customTrainingDays, setCustomTrainingDays] = useState<DayOfWeek[]>(
@@ -1163,62 +1165,62 @@ export const TabRunningRecords: React.FC<TabRunningRecordsProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {/* CSV File Upload Input (다중 파일 지원, 날짜_훈련제목 형식) */}
-            <label className="h-10 px-3.5 text-xs font-bold text-white bg-gradient-to-r from-rose-800 to-rose-900 hover:from-rose-700 hover:to-rose-800 rounded-xl transition-all shadow-sm cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap border border-rose-700">
+            {/* Hidden file inputs triggered by semantic keyboard-accessible buttons */}
+            <input
+              ref={csvFileInputRef}
+              type="file"
+              accept=".csv"
+              multiple
+              onChange={handleFileUpload}
+              className="hidden"
+              disabled={isUploadingCsv}
+              aria-hidden="true"
+              tabIndex={-1}
+            />
+            <input
+              ref={tcxFileInputRef}
+              type="file"
+              accept=".tcx"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (file) {
+                  setPendingTcxFile(file);
+                  setIsTcxModalOpen(true);
+                }
+                e.target.value = '';
+              }}
+              className="hidden"
+              aria-hidden="true"
+              tabIndex={-1}
+            />
+
+            {/* CSV File Upload Button (다중 파일 지원, 날짜_훈련제목 형식) */}
+            <button
+              type="button"
+              onClick={() => csvFileInputRef.current?.click()}
+              disabled={isUploadingCsv}
+              className="h-10 px-3.5 text-xs font-bold text-white bg-gradient-to-r from-rose-800 to-rose-900 hover:from-rose-700 hover:to-rose-800 rounded-xl transition-all shadow-sm cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap border border-rose-700 disabled:opacity-50"
+            >
               <FileSpreadsheet className="w-3.5 h-3.5 text-amber-300" />
               <span>{isUploadingCsv ? 'CSV 분석 중...' : '가민 CSV 업로드'}</span>
-              <input
-                type="file"
-                accept=".csv"
-                multiple
-                onChange={handleFileUpload}
-                className="hidden"
-                disabled={isUploadingCsv}
-              />
-            </label>
+            </button>
 
-            {/* Garmin TCX File Upload Input */}
-            <label className="h-10 px-3.5 text-xs font-bold text-stone-800 dark:text-stone-100 bg-white dark:bg-stone-800 hover:bg-stone-50 dark:hover:bg-stone-750 rounded-xl transition-all shadow-sm cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap border border-stone-300 dark:border-stone-700 hover:border-emerald-500 dark:hover:border-emerald-500">
+            {/* Garmin TCX File Upload Button */}
+            <button
+              type="button"
+              onClick={() => tcxFileInputRef.current?.click()}
+              className="h-10 px-3.5 text-xs font-bold text-stone-800 dark:text-stone-100 bg-white dark:bg-stone-800 hover:bg-stone-50 dark:hover:bg-stone-750 rounded-xl transition-all shadow-sm cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap border border-stone-300 dark:border-stone-700 hover:border-emerald-500 dark:hover:border-emerald-500"
+            >
               <Activity className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" />
               <span>TCX 업로드</span>
-              <input
-                type="file"
-                accept=".tcx"
-                onChange={(e) => {
-                  const file = e.target.files?.[0];
-                  if (file) {
-                    setPendingTcxFile(file);
-                    setIsTcxModalOpen(true);
-                  }
-                  e.target.value = '';
-                }}
-                className="hidden"
-              />
-            </label>
-
-            {/* Clear All Sessions Button (visible when sessions exist) */}
-            {trainingSessions.length > 0 && (
-              <button
-                onClick={async () => {
-                  const ok = await verifyRunnerSecurityKey('등록된 모든 훈련 기록 초기화 및 전체 삭제');
-                  if (ok && onClearAllTrainingSessions) {
-                    await onClearAllTrainingSessions();
-                  }
-                }}
-                className="h-10 px-3 text-xs font-semibold text-rose-800 dark:text-rose-300 hover:text-rose-950 dark:hover:text-rose-100 bg-rose-50 dark:bg-rose-950/60 hover:bg-rose-100 dark:hover:bg-rose-900/80 border border-rose-300 dark:border-rose-800 rounded-xl transition-all cursor-pointer inline-flex items-center gap-1.5"
-                title="모든 훈련 기록 전체 삭제"
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-                <span>전체 삭제</span>
-              </button>
-            )}
+            </button>
 
             {/* Today's Workout Direct Log Button */}
             {onOpenTodayWorkoutModal && (
               <button
                 type="button"
                 onClick={onOpenTodayWorkoutModal}
-                className="h-10 px-4 text-xs font-bold text-white bg-gradient-to-r from-emerald-600 to-emerald-700 hover:from-emerald-500 hover:to-emerald-600 rounded-xl transition-all shadow-sm cursor-pointer inline-flex items-center gap-1.5 border border-emerald-500"
+                className="h-10 px-4 text-xs font-bold text-white bg-gradient-to-r from-emerald-700 to-emerald-800 hover:from-emerald-600 hover:to-emerald-700 rounded-xl transition-all shadow-sm cursor-pointer inline-flex items-center gap-1.5 border border-emerald-600 whitespace-nowrap"
               >
                 <Footprints className="w-3.5 h-3.5" />
                 <span>+ 직접 기록</span>
@@ -1238,7 +1240,7 @@ export const TabRunningRecords: React.FC<TabRunningRecordsProps> = ({
                 onClick={() => setSessionViewMode('list')}
                 className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                   sessionViewMode === 'list'
-                    ? 'bg-gradient-to-r from-emerald-600 to-emerald-700 text-white shadow-sm'
+                    ? 'bg-gradient-to-r from-emerald-700 to-emerald-800 text-white shadow-sm'
                     : 'text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white hover:bg-stone-100 dark:hover:bg-stone-750'
                 }`}
               >
@@ -1251,7 +1253,7 @@ export const TabRunningRecords: React.FC<TabRunningRecordsProps> = ({
                 onClick={() => setSessionViewMode('calendar')}
                 className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                   sessionViewMode === 'calendar'
-                    ? 'bg-gradient-to-r from-emerald-600 to-emerald-700 text-white shadow-sm'
+                    ? 'bg-gradient-to-r from-emerald-700 to-emerald-800 text-white shadow-sm'
                     : 'text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white hover:bg-stone-100 dark:hover:bg-stone-750'
                 }`}
               >
@@ -1261,11 +1263,31 @@ export const TabRunningRecords: React.FC<TabRunningRecordsProps> = ({
             </div>
           </div>
 
-          <div className="text-xs text-stone-500 dark:text-stone-400">
-            {sessionViewMode === 'calendar' ? (
-              <span>날짜별 칸을 클릭하면 해당 날짜의 훈련 상세 정보와 러닝화 지정이 가능합니다.</span>
-            ) : (
-              <span>월별·주차별 마일리지와 랩 스플릿 차트를 확인하세요.</span>
+          <div className="flex flex-wrap items-center justify-between sm:justify-end gap-3">
+            <div className="text-xs text-stone-600 dark:text-stone-400">
+              {sessionViewMode === 'calendar' ? (
+                <span>날짜별 칸을 클릭하면 해당 날짜의 훈련 상세 정보와 러닝화 지정이 가능합니다.</span>
+              ) : (
+                <span>월별·주차별 마일리지와 랩 스플릿 차트를 확인하세요.</span>
+              )}
+            </div>
+
+            {/* Separated Danger Action: Clear All Sessions */}
+            {trainingSessions.length > 0 && (
+              <button
+                type="button"
+                onClick={async () => {
+                  const ok = await verifyRunnerSecurityKey('등록된 모든 훈련 기록 초기화 및 전체 삭제');
+                  if (ok && onClearAllTrainingSessions) {
+                    await onClearAllTrainingSessions();
+                  }
+                }}
+                className="px-2.5 py-1.5 text-[11px] font-semibold text-rose-800 dark:text-rose-300 hover:text-rose-950 dark:hover:text-rose-100 hover:bg-rose-50 dark:hover:bg-rose-950/60 border border-rose-200 dark:border-rose-900/80 rounded-lg transition-all cursor-pointer inline-flex items-center gap-1 shrink-0"
+                title="모든 훈련 기록 전체 삭제 (주의)"
+              >
+                <Trash2 className="w-3 h-3" />
+                <span>기록 초기화</span>
+              </button>
             )}
           </div>
         </div>
@@ -1331,8 +1353,8 @@ export const TabRunningRecords: React.FC<TabRunningRecordsProps> = ({
                     </div>
 
                     <div className="flex items-center gap-2">
-                      <span className="text-xs sm:text-sm px-2.5 sm:px-3 py-1 rounded-full bg-emerald-100 dark:bg-emerald-950/80 text-emerald-900 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800 font-athletic font-bold shadow-2xs">
-                        연간 {yearGroup.totalDistance} km
+                      <span className="text-xs sm:text-sm px-2.5 sm:px-3 py-1 rounded-full bg-emerald-100 dark:bg-emerald-950/80 text-emerald-900 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800 font-athletic font-bold shadow-2xs tabular-nums">
+                        연간 {Number(yearGroup.totalDistance).toLocaleString('ko-KR', { maximumFractionDigits: 2 })} km
                       </span>
                     </div>
                   </button>

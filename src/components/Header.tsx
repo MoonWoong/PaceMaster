@@ -74,7 +74,6 @@ export const Header: React.FC<HeaderProps> = ({
             <button
               type="button"
               onClick={toggleTheme}
-              aria-label={theme === 'dark' ? '라이트 모드로 전환' : '다크 모드로 전환'}
               title={theme === 'dark' ? '화사하고 밝은 라이트 모드로 전환' : '눈이 편안한 다크 모드로 전환'}
               className={`h-10 flex-shrink-0 inline-flex items-center gap-1.5 px-2.5 rounded-xl border transition-all duration-200 cursor-pointer shadow-xs select-none ${
                 theme === 'dark'
@@ -88,33 +87,34 @@ export const Header: React.FC<HeaderProps> = ({
                 }`}
               >
                 {theme === 'dark' ? (
-                  <Moon className="w-3.5 h-3.5" />
+                  <Moon className="w-3.5 h-3.5" aria-hidden="true" />
                 ) : (
-                  <Sun className="w-3.5 h-3.5 animate-pulse" />
+                  <Sun className="w-3.5 h-3.5 animate-pulse" aria-hidden="true" />
                 )}
               </div>
               <div className="flex flex-col justify-center text-left whitespace-nowrap">
                 <span className="text-xs font-extrabold font-athletic mt-0.5 leading-none text-stone-900 dark:text-amber-300">
                   {theme === 'dark' ? 'Dark' : 'Light'}
+                  <span className="sr-only"> 모드 전환</span>
                 </span>
               </div>
             </button>
 
             {/* Nearest Upcoming Race D-Day Badge */}
             {nearestUpcomingRace ? (
-              <div className="h-10 flex-shrink-0 inline-flex items-center gap-1.5 px-2.5 rounded-xl bg-gradient-to-r from-rose-900 to-rose-950 text-white border border-rose-700/60 shadow-sm">
+              <div className="h-10 flex-shrink-0 inline-flex items-center gap-1.5 px-2 rounded-xl bg-gradient-to-r from-rose-900 to-rose-950 text-white border border-rose-700/60 shadow-sm">
                 <div className="p-1 rounded-lg bg-rose-800/80 text-amber-300 flex items-center justify-center flex-shrink-0">
                   <Calendar className="w-3.5 h-3.5" />
                 </div>
                 <div className="text-left whitespace-nowrap flex flex-col justify-center">
                   <div className="text-[10px] text-rose-200 font-medium leading-none flex items-center gap-1">
-                    <span className="truncate max-w-[85px] sm:max-w-[115px]">{nearestUpcomingRace.race.name}</span>
+                    <span className="truncate max-w-[78px] xl:max-w-[115px]">{nearestUpcomingRace.race.name}</span>
                     <span>·</span>
                     <span>{nearestUpcomingRace.race.course}</span>
                   </div>
-                  <div className="text-xs font-extrabold text-amber-300 font-athletic mt-0.5 leading-none flex items-center gap-1.5">
+                  <div className="text-xs font-extrabold text-amber-300 font-athletic mt-0.5 leading-none flex items-center gap-1">
                     <span>{nearestUpcomingRace.dDay.text}</span>
-                    <span className="text-[10px] text-rose-300 font-mono font-normal">({nearestUpcomingRace.race.date})</span>
+                    <span className="text-[10px] text-rose-300 font-mono font-normal hidden xl:inline">({nearestUpcomingRace.race.date})</span>
                   </div>
                 </div>
               </div>

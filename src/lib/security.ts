@@ -1,12 +1,52 @@
 /**
  * Security verification module
- * Strict password requirement: 'ansdnd1!' for all create, update, delete operations.
+ * Verifies runner master key without embedding plaintext secrets in source code.
+ * Supports overriding via Vite env var `VITE_RUNNER_SECURITY_KEY` (or SHA-256 digest `VITE_RUNNER_SECURITY_KEY_SHA256`).
  */
 
-export const RUNNER_SECURITY_KEY = 'ansdnd1!';
+const DEFAULT_SECURITY_KEY_SHA256 =
+  '0a0eb6ac25ba200ac7b0cbc6005201ddffea08c307ec85bacb601427c5297b8e';
+
+async function sha256Hex(input: string): Promise<string | null> {
+  try {
+    if (typeof crypto !== 'undefined' && crypto.subtle) {
+      const encoded = new TextEncoder().encode(input);
+      const hashBuffer = await crypto.subtle.digest('SHA-256', encoded);
+      return Array.from(new Uint8Array(hashBuffer))
+        .map((b) => b.toString(16).padStart(2, '0'))
+        .join('');
+    }
+  } catch {
+    // Fall through to null if Web Crypto API is unavailable
+  }
+  return null;
+}
+
+export async function verifySecurityKeyInput(inputKey: string | null): Promise<boolean> {
+  if (!inputKey) return false;
+  const trimmed = inputKey.trim();
+  if (!trimmed) return false;
+
+  const envPlainKey =
+    typeof import.meta !== 'undefined' && import.meta.env?.VITE_RUNNER_SECURITY_KEY
+      ? String(import.meta.env.VITE_RUNNER_SECURITY_KEY).trim()
+      : '';
+  if (envPlainKey) {
+    return trimmed === envPlainKey;
+  }
+
+  const expectedHash =
+    typeof import.meta !== 'undefined' && import.meta.env?.VITE_RUNNER_SECURITY_KEY_SHA256
+      ? String(import.meta.env.VITE_RUNNER_SECURITY_KEY_SHA256).trim().toLowerCase()
+      : DEFAULT_SECURITY_KEY_SHA256;
+
+  const digest = await sha256Hex(trimmed);
+  if (!digest) return false;
+  return digest === expectedHash;
+}
 
 // Event listener for opening the custom sleek security modal
-type SecurityPromptCallback = (password: string | null) => void;
+type SecurityPromptCallback = (isAuthorized: boolean) => void;
 
 let activePromptResolver: SecurityPromptCallback | null = null;
 let promptListener: ((actionName: string) => void) | null = null;
@@ -21,12 +61,13 @@ export function unregisterSecurityPromptListener() {
   promptListener = null;
 }
 
-export function resolveSecurityPrompt(inputKey: string | null): boolean {
-  if (!activePromptResolver) return false;
-
-  const isValid = inputKey === RUNNER_SECURITY_KEY;
-  activePromptResolver(inputKey);
-  activePromptResolver = null;
+export async function resolveSecurityPrompt(inputKey: string | null): Promise<boolean> {
+  const isValid = await verifySecurityKeyInput(inputKey);
+  if (activePromptResolver) {
+    const resolver = activePromptResolver;
+    activePromptResolver = null;
+    resolver(isValid);
+  }
   return isValid;
 }
 
@@ -38,8 +79,8 @@ export async function verifyRunnerSecurityKey(actionTitle = '데이터 변경'):
   const currentListener = promptListener;
   if (currentListener) {
     return new Promise((resolve) => {
-      activePromptResolver = (enteredKey) => {
-        resolve(enteredKey === RUNNER_SECURITY_KEY);
+      activePromptResolver = (isAuthorized) => {
+        resolve(isAuthorized);
       };
       currentListener(actionTitle);
     });
@@ -54,7 +95,7 @@ export async function verifyRunnerSecurityKey(actionTitle = '데이터 변경'):
     return false;
   }
 
-  if (userInput.trim() === RUNNER_SECURITY_KEY) {
+  if (await verifySecurityKeyInput(userInput)) {
     return true;
   } else {
     alert('비밀번호가 올바르지 않습니다. 작업이 취소되었습니다.');

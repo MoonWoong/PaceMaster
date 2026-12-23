@@ -67,7 +67,7 @@ export const TabMarathonRaces: React.FC<TabMarathonRacesProps> = ({
     return { domestic, overseas, total: races.length };
   }, [races]);
 
-  // Real-time day distribution counts
+  // Real-time day distribution counts scoped to active scopeFilter (국내 / 해외 / 전체)
   const dayCounts = useMemo(() => {
     const map: Record<string, number> = {
       월요일: 0,
@@ -78,13 +78,18 @@ export const TabMarathonRaces: React.FC<TabMarathonRacesProps> = ({
       토요일: 0,
       일요일: 0,
     };
-    races.forEach((r) => {
+    const scopedRaces = races.filter((r) => {
+      if (scopeFilter === '국내') return !r.isOverseas && r.region !== '해외';
+      if (scopeFilter === '해외') return Boolean(r.isOverseas || r.region === '해외');
+      return true;
+    });
+    scopedRaces.forEach((r) => {
       if (map[r.dayOfWeek] !== undefined) {
         map[r.dayOfWeek]++;
       }
     });
     return map;
-  }, [races]);
+  }, [races, scopeFilter]);
 
   // Toggle helpers
   const toggleRegion = (reg: string) => {

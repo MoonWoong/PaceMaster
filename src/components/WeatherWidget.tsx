@@ -532,7 +532,7 @@ export const WeatherWidget: React.FC = () => {
         onClick={() => setIsPopoverOpen((prev) => !prev)}
         className="h-10 flex-shrink-0 inline-flex items-center gap-1.5 px-2.5 rounded-xl bg-stone-50/90 dark:bg-stone-850 hover:bg-stone-100 dark:hover:bg-stone-800 border border-stone-200 dark:border-stone-700 hover:border-emerald-500/40 text-left transition-all cursor-pointer shadow-xs group"
         title="오늘의 날씨 및 러닝 추천 복장 보기"
-        aria-label="오늘의 날씨 정보"
+        aria-expanded={isPopoverOpen}
       >
         <div
           className={`p-1 rounded-lg flex items-center justify-center flex-shrink-0 ${config.badgeBg} ${config.iconColor} transition-transform group-hover:scale-110`}
@@ -797,27 +797,40 @@ export const ThreeDayWeatherForecast: React.FC<ThreeDayWeatherForecastProps> = (
             return (
               <div
                 key={idx}
-                className={`py-1.5 px-2 rounded-lg border flex items-center justify-between gap-1 min-w-0 text-[10px] sm:text-[11px] transition-colors ${
+                className={`py-1.5 px-2 rounded-lg border flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 min-w-0 text-[10px] sm:text-[11px] transition-colors ${
                   idx === 0
                     ? 'bg-emerald-50/85 dark:bg-emerald-950/35 border-emerald-200/90 dark:border-emerald-800/70'
                     : 'bg-stone-50/85 dark:bg-stone-850/90 border-stone-200/80 dark:border-stone-800'
                 }`}
               >
-                <div className="flex items-center gap-1 min-w-0">
+                <div className="flex items-center justify-between sm:justify-start gap-1 min-w-0">
+                  <div className="flex items-center gap-1 min-w-0">
+                    <span
+                      className={`text-[10px] font-black px-1.5 py-0.5 rounded shrink-0 leading-none ${
+                        idx === 0
+                          ? 'bg-emerald-600 text-white'
+                          : 'bg-stone-200/90 dark:bg-stone-700 text-stone-700 dark:text-stone-200'
+                      }`}
+                    >
+                      {item.dayName}
+                    </span>
+                    <ItemIcon className={`w-3.5 h-3.5 shrink-0 ${item.iconColor}`} />
+                  </div>
                   <span
-                    className={`text-[10px] font-black px-1.5 py-0.5 rounded shrink-0 leading-none ${
-                      idx === 0
-                        ? 'bg-emerald-600 text-white'
-                        : 'bg-stone-200/90 dark:bg-stone-700 text-stone-700 dark:text-stone-200'
+                    className={`sm:hidden font-mono tabular-nums text-[9.5px] whitespace-nowrap leading-none shrink-0 ${
+                      item.rainProb >= 50
+                        ? 'text-blue-700 dark:text-blue-300 font-bold'
+                        : item.rainProb > 0
+                        ? 'text-blue-600 dark:text-blue-400 font-medium'
+                        : 'text-stone-400 dark:text-stone-500'
                     }`}
                   >
-                    {item.dayName}
+                    {item.rainProb}%
                   </span>
-                  <ItemIcon className={`w-3.5 h-3.5 shrink-0 ${item.iconColor}`} />
                 </div>
 
-                <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
-                  <span className="font-athletic tabular-nums font-bold whitespace-nowrap leading-none">
+                <div className="flex items-center justify-between sm:justify-end gap-1 sm:gap-1.5 min-w-0 sm:shrink-0">
+                  <span className="font-athletic tabular-nums font-bold whitespace-nowrap leading-none text-[11px]">
                     <span className="text-emerald-800 dark:text-emerald-300">
                       {Math.round(item.minTemp)}
                     </span>
@@ -827,7 +840,7 @@ export const ThreeDayWeatherForecast: React.FC<ThreeDayWeatherForecastProps> = (
                     </span>
                   </span>
                   <span
-                    className={`font-mono tabular-nums text-[10px] whitespace-nowrap leading-none inline-flex items-center gap-0.5 ${
+                    className={`hidden sm:inline-flex font-mono tabular-nums text-[10px] whitespace-nowrap leading-none items-center gap-0.5 ${
                       item.rainProb >= 50
                         ? 'text-blue-700 dark:text-blue-300 font-bold'
                         : item.rainProb > 0
@@ -835,7 +848,7 @@ export const ThreeDayWeatherForecast: React.FC<ThreeDayWeatherForecastProps> = (
                         : 'text-stone-400 dark:text-stone-500'
                     }`}
                   >
-                    <Umbrella className="w-2.5 h-2.5 hidden sm:inline shrink-0" />
+                    <Umbrella className="w-2.5 h-2.5 shrink-0" />
                     <span>{item.rainProb}%</span>
                   </span>
                 </div>

@@ -55,6 +55,7 @@ import {
   DayOfWeek,
 } from '../lib/comprehensivePlanGenerator';
 import { parseTimeToSeconds, formatSecondsToTime, formatPace, getTrainingPaces, formatVdot } from '../lib/vdot';
+import { calculateRollingAcwr, getAcwrFatigueRisk } from '../lib/trainingPlanGenerator';
 import { resolveCurrentPlanWeek, getWeekPlannedKm, applyCurrentWeekTargetKm } from '../lib/weeklyTarget';
 import { calculateDDay } from '../lib/marathonData';
 import { liveDDay, resolveCurrentRaceName, resolvePlanText } from '../lib/planConsistency';
@@ -476,8 +477,11 @@ export const TabTrainingPlan: React.FC<TabTrainingPlanProps> = ({
     return Math.max(20, Math.min(120, Math.round(avgWeekly * 10) / 10 || 36));
   }, [sessions, currentVDOT]);
 
-  // Helper to persist current form state to localStorage and Firestore Cloud
-  const persistCurrentFormSettings = (override?: Partial<StoredPlanSettings>) => {
+  // Helper to persist current form state locally (and optionally sync to Firestore only after explicit user confirmation)
+  const persistCurrentFormSettings = (
+    override?: Partial<StoredPlanSettings>,
+    syncToCloud = false
+  ) => {
     const updated: StoredPlanSettings = {
       durationPreset: override?.durationPreset ?? formDurationPreset,
       startDateMode: override?.startDateMode ?? formStartDateMode,
@@ -499,16 +503,17 @@ export const TabTrainingPlan: React.FC<TabTrainingPlanProps> = ({
     };
     try {
       localStorage.setItem(STORAGE_KEY_PLAN_SETTINGS, JSON.stringify(updated));
-      // Cloud Firestore async background sync so settings are preserved across URLs and devices
-      saveWeeklyPlanSettings({
-        trainingDays: updated.trainingDays,
-        speedDay: updated.speedDay,
-        speedWorkoutType: updated.speedWorkoutTypes[0] || '인터벌',
-        buildupPattern: updated.buildupPattern,
-        longRunDay: updated.longRunDay,
-        targetRaceCourse: (updated.targetCourse as any) || '풀코스',
-        updatedAt: updated.updatedAt,
-      }).catch((err) => console.warn('[PlanSettings] Firestore cloud sync background warning:', err));
+      if (syncToCloud) {
+        saveWeeklyPlanSettings({
+          trainingDays: updated.trainingDays,
+          speedDay: updated.speedDay,
+          speedWorkoutType: updated.speedWorkoutTypes[0] || '인터벌',
+          buildupPattern: updated.buildupPattern,
+          longRunDay: updated.longRunDay,
+          targetRaceCourse: (updated.targetCourse as any) || '풀코스',
+          updatedAt: updated.updatedAt,
+        }).catch((err) => console.warn('[PlanSettings] Firestore cloud sync background warning:', err));
+      }
     } catch (e) {
       console.warn('Failed to save plan settings to localStorage', e);
     }
@@ -743,7 +748,23 @@ export const TabTrainingPlan: React.FC<TabTrainingPlanProps> = ({
   // Handle One-Click Category Override (고강도 / 중강도 / 저강도(존3) / 장거리 / 회복/휴식)
   const liveVdot = currentVDOT > 0 ? currentVDOT : activePlan.runnerAnalysisSummary?.currentVdot || 0;
 
+  // Live yesterday-based rolling ACWR (single source of truth matching KPI Grid & Training Logs)
+  const liveAcwrSummary = useMemo(() => {
+    const rolling = calculateRollingAcwr(sessions || []);
+    const fatigueRisk =
+      rolling.chronicLoadKm > 0
+        ? getAcwrFatigueRisk(rolling.acwr, rolling.acuteLoadKm, rolling.chronicLoadKm)
+        : '기준 수집중';
+    return {
+      rolling,
+      fatigueRisk,
+    };
+  }, [sessions]);
+
   const handleUpdateCategoryOverride = async (dayKey: string, newCat: IntensityCategory) => {
+    const authorized = await verifyRunnerSecurityKey('훈련 강도 카테고리 변경');
+    if (!authorized) return;
+
     const nextOverrides: Record<string, IntensityCategory> = {
       ...(activePlan.categoryOverrides || {}),
       [dayKey]: newCat,
@@ -760,6 +781,9 @@ export const TabTrainingPlan: React.FC<TabTrainingPlanProps> = ({
   };
 
   const handleResetCategoryOverrides = async () => {
+    const authorized = await verifyRunnerSecurityKey('훈련 강도 카테고리 초기화');
+    if (!authorized) return;
+
     const updatedPlan = enrichPlanWithTrainingLoads(
       { ...activePlan, categoryOverrides: {} },
       liveVdot,
@@ -859,6 +883,7 @@ export const TabTrainingPlan: React.FC<TabTrainingPlanProps> = ({
     const authorized = await verifyRunnerSecurityKey('AI 러닝 훈련 계획표 생성');
     if (!authorized) return;
 
+    persistCurrentFormSettings(undefined, true);
     setIsGenerating(true);
     try {
       let durationWeeks = 12;
@@ -1449,10 +1474,10 @@ export const TabTrainingPlan: React.FC<TabTrainingPlanProps> = ({
                   3:1 점진적 과부하 지속 발전 모드
                 </span>
               )}
-              {activePlan.multiRaceSummary && activePlan.multiRaceSummary.racesCount > 1 && (
+              {upcomingRaces.length > 1 && (
                 <span className="px-2.5 py-0.5 rounded-full text-xs font-black bg-gradient-to-r from-purple-100 to-indigo-100 text-indigo-950 border border-indigo-300 flex items-center gap-1 shadow-2xs">
                   <Sparkles className="w-3.5 h-3.5 text-indigo-600" />
-                  복합 주기화 연계 ({activePlan.multiRaceSummary.racesCount}개 대회 동시 대비)
+                  복합 주기화 연계 ({upcomingRaces.length}개 대회 동시 대비)
                 </span>
               )}
             </div>
@@ -1527,8 +1552,8 @@ export const TabTrainingPlan: React.FC<TabTrainingPlanProps> = ({
               <Footprints className="w-3.5 h-3.5 text-blue-700" />
               총 계획 마일리지
             </div>
-            <div className="text-lg sm:text-xl font-black text-emerald-900 font-athletic mt-1">
-              {activePlan.totalPlannedKm}
+            <div className="text-lg sm:text-xl font-black text-emerald-900 dark:text-emerald-300 font-athletic mt-1 tabular-nums">
+              {Number(activePlan.totalPlannedKm).toLocaleString('ko-KR', { maximumFractionDigits: 1 })}
               <span className="text-xs font-bold text-stone-500 ml-1">km</span>
             </div>
             <div className="text-[10px] text-stone-500 mt-0.5">
@@ -1554,22 +1579,34 @@ export const TabTrainingPlan: React.FC<TabTrainingPlanProps> = ({
           </div>
 
           <div className="p-3.5 rounded-xl bg-white dark:bg-stone-850 border border-stone-200/80 dark:border-stone-750 shadow-2xs">
-            <div className="text-[11px] font-semibold text-stone-500 flex items-center gap-1">
-              <ShieldCheck className="w-3.5 h-3.5 text-teal-700" />
-              피로도 & 부하 상태
+            <div className="text-[11px] font-semibold text-stone-500 flex items-center justify-between gap-1">
+              <span className="flex items-center gap-1">
+                <ShieldCheck className="w-3.5 h-3.5 text-teal-700" />
+                피로도 & 부하 상태
+              </span>
+              <span className="text-[10px] font-mono text-stone-400">
+                {liveAcwrSummary.rolling.baseDateLabel} 기준
+              </span>
             </div>
             <div className="text-sm sm:text-base font-extrabold text-stone-900 dark:text-white mt-1 flex items-center gap-1.5">
               <span
-                className={`w-2 h-2 rounded-full ${
-                  activePlan.runnerAnalysisSummary.fatigueRisk.includes('안전')
+                className={`w-2 h-2 rounded-full shrink-0 ${
+                  liveAcwrSummary.rolling.chronicLoadKm <= 0
+                    ? 'bg-stone-400'
+                    : liveAcwrSummary.rolling.acwr > 1.5
+                    ? 'bg-rose-600'
+                    : liveAcwrSummary.fatigueRisk.includes('안전')
                     ? 'bg-emerald-500'
                     : 'bg-amber-500'
                 }`}
               />
-              <span>{activePlan.runnerAnalysisSummary.fatigueRisk}</span>
+              <span>{liveAcwrSummary.fatigueRisk}</span>
             </div>
-            <div className="text-[10px] text-stone-500 mt-0.5">
-              ACWR 지수 {activePlan.runnerAnalysisSummary.acwrValue} (부상 방지)
+            <div className="text-[10px] text-stone-500 mt-0.5 tabular-nums">
+              ACWR 지수{' '}
+              {liveAcwrSummary.rolling.chronicLoadKm > 0
+                ? `${liveAcwrSummary.rolling.acwr.toFixed(2)} (${liveAcwrSummary.rolling.acuteLoadKm}/${liveAcwrSummary.rolling.chronicLoadKm}km)`
+                : 'N/A (28일 데이터 필요)'}
             </div>
           </div>
         </div>

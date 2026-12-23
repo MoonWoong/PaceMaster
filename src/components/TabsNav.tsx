@@ -22,6 +22,7 @@ export const TabsNav: React.FC<TabsNavProps> = ({
     {
       id: 'my_info' as TabKey,
       label: '내 정보',
+      shortLabel: '내 정보',
       badge: `${shoesCount}켤레`,
       sublabel: '신체 스펙 · 러닝화 · 목표대회',
       icon: User,
@@ -29,6 +30,7 @@ export const TabsNav: React.FC<TabsNavProps> = ({
     {
       id: 'running_records' as TabKey,
       label: '러닝기록 & 훈련',
+      shortLabel: '기록·훈련',
       badge: `${sessionsCount}회 세션`,
       sublabel: 'PB · 심박존 · 가민 CSV',
       icon: Activity,
@@ -36,6 +38,7 @@ export const TabsNav: React.FC<TabsNavProps> = ({
     {
       id: 'training_plan' as TabKey,
       label: '플랜',
+      shortLabel: '플랜',
       badge: '주/월간 뷰',
       sublabel: '맞춤 주기화 계획표 · 포인트',
       icon: CalendarRange,
@@ -43,6 +46,7 @@ export const TabsNav: React.FC<TabsNavProps> = ({
     {
       id: 'marathon_races' as TabKey,
       label: '마라톤 대회 일정',
+      shortLabel: '대회 일정',
       badge: `${racesCount > 0 ? `${racesCount}개 등록` : '2026 대회'}`,
       sublabel: '전국 마라톤 검색 & D-Day',
       icon: Trophy,
@@ -77,7 +81,7 @@ export const TabsNav: React.FC<TabsNavProps> = ({
               상세 관리 탭
             </span>
             <span className="text-stone-400">/</span>
-            <span className="text-emerald-900 dark:text-emerald-300 font-bold truncate max-w-[180px] xs:max-w-none whitespace-nowrap">
+            <span className="text-emerald-900 dark:text-emerald-300 font-bold truncate max-w-[210px] sm:max-w-none whitespace-nowrap">
               {activeTab === 'my_info' && '내 신체 스펙 & 러닝화 보관함'}
               {activeTab === 'running_records' && '러닝 기록 분석 & 가민 CSV 세션'}
               {activeTab === 'training_plan' && '기간 맞춤 훈련 계획표 (주/월간 주기화)'}
@@ -100,7 +104,7 @@ export const TabsNav: React.FC<TabsNavProps> = ({
                 key={tab.id}
                 type="button"
                 onClick={() => handleTabClick(tab.id)}
-                className={`relative group flex flex-col sm:flex-row items-center justify-center gap-1.5 sm:gap-3 px-2 sm:px-4 py-3 sm:py-3.5 rounded-t-xl sm:rounded-t-2xl cursor-pointer select-none transition-colors duration-150 ${
+                className={`relative group flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-3 px-1.5 sm:px-4 py-2.5 sm:py-3.5 min-h-[44px] rounded-t-xl sm:rounded-t-2xl cursor-pointer select-none transition-colors duration-150 ${
                   isActive
                     ? 'bg-white dark:bg-stone-900 border-t-2 border-x border-emerald-600 dark:border-emerald-500 border-b-transparent shadow-md text-stone-900 dark:text-stone-100 font-bold z-20'
                     : 'bg-stone-200/60 dark:bg-stone-800/60 hover:bg-white/70 dark:hover:bg-stone-800 border-t border-x border-stone-200 dark:border-stone-700/80 border-b border-emerald-600/30 dark:border-emerald-500/20 text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-stone-100'
@@ -108,7 +112,7 @@ export const TabsNav: React.FC<TabsNavProps> = ({
               >
                 {/* Active Top Accent Line Glow */}
                 {isActive && (
-                  <div className="absolute top-0 left-4 right-4 h-[2px] bg-gradient-to-r from-emerald-600 via-rose-700 to-emerald-600" />
+                  <div className="absolute top-0 left-3 sm:left-4 right-3 sm:right-4 h-[2px] bg-gradient-to-r from-emerald-600 via-rose-700 to-emerald-600" />
                 )}
 
                 <div
@@ -121,17 +125,18 @@ export const TabsNav: React.FC<TabsNavProps> = ({
                   <Icon className="w-4 h-4 sm:w-5 sm:h-5" />
                 </div>
 
-                <div className="text-center sm:text-left leading-tight min-w-0">
+                <div className="text-center sm:text-left leading-tight min-w-0 max-w-full">
                   <div className="flex items-center justify-center sm:justify-start gap-1.5">
                     <span
-                      className={`text-xs sm:text-sm font-black tracking-tight truncate ${
+                      className={`text-[11px] sm:text-sm font-black tracking-tight truncate ${
                         isActive ? 'text-stone-900 dark:text-stone-100' : 'text-stone-700 dark:text-stone-300 group-hover:text-stone-900 dark:group-hover:text-stone-100'
                       }`}
                     >
-                      {tab.label}
+                      <span className="sm:hidden">{tab.shortLabel}</span>
+                      <span className="hidden sm:inline">{tab.label}</span>
                     </span>
                     <span
-                      className={`hidden md:inline-block text-[9px] px-1.5 py-0.5 rounded-md font-semibold font-mono ${
+                      className={`hidden md:inline-block shrink-0 whitespace-nowrap text-[10px] px-1.5 py-0.5 rounded-md font-semibold font-mono ${
                         isActive
                           ? 'bg-rose-100 dark:bg-rose-950 text-rose-900 dark:text-rose-200 border border-rose-300 dark:border-rose-800'
                           : 'bg-stone-200 dark:bg-stone-800 text-stone-700 dark:text-stone-300 border border-stone-300 dark:border-stone-700'
@@ -142,7 +147,7 @@ export const TabsNav: React.FC<TabsNavProps> = ({
                   </div>
                   <div
                     className={`hidden sm:block text-[10px] mt-0.5 truncate ${
-                      isActive ? 'text-emerald-800 dark:text-emerald-400 font-bold' : 'text-stone-500 dark:text-stone-400'
+                      isActive ? 'text-emerald-800 dark:text-emerald-400 font-bold' : 'text-stone-600 dark:text-stone-300'
                     }`}
                   >
                     {tab.sublabel}

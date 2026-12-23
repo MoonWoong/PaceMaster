@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import {
   X,
   Calculator,
@@ -97,6 +97,27 @@ export const PaceCalculatorModal: React.FC<PaceCalculatorModalProps> = ({
 
   // Strategy Mode: 'even' | 'negative'
   const [strategyMode, setStrategyMode] = useState<'even' | 'negative'>('even');
+
+  const dialogRef = useRef<HTMLDivElement>(null);
+
+  // Escape key close + focus management (move focus into dialog & restore on close)
+  useEffect(() => {
+    if (!isOpen) return;
+    const prevFocused = document.activeElement as HTMLElement | null;
+    dialogRef.current?.focus();
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      prevFocused?.focus?.();
+    };
+  }, [isOpen, onClose]);
 
   // Handle Preset distance click
   const handleSelectPreset = (preset: DistancePreset) => {
@@ -262,18 +283,28 @@ export const PaceCalculatorModal: React.FC<PaceCalculatorModalProps> = ({
     <div
       role="dialog"
       aria-modal="true"
+      aria-labelledby="pace-calc-modal-title"
+      onClick={onClose}
       className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-stone-950/80 backdrop-blur-sm animate-fadeIn overflow-y-auto"
     >
-      <div className="relative w-full max-w-2xl bg-white dark:bg-stone-900 rounded-2xl border border-stone-200 dark:border-stone-750 shadow-2xl my-8 overflow-hidden text-stone-800 dark:text-stone-100">
+      <div
+        ref={dialogRef}
+        tabIndex={-1}
+        onClick={(e) => e.stopPropagation()}
+        className="relative w-full max-w-2xl max-h-[90dvh] flex flex-col bg-white dark:bg-stone-900 rounded-2xl border border-stone-200 dark:border-stone-750 shadow-2xl my-auto overflow-hidden text-stone-800 dark:text-stone-100 outline-none"
+      >
         {/* Header */}
-        <div className="flex items-center justify-between p-4 sm:p-5 border-b border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-stone-850">
+        <div className="shrink-0 flex items-center justify-between p-4 sm:p-5 border-b border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-stone-850">
           <div className="flex items-center gap-3">
             <div className="p-2.5 rounded-xl bg-gradient-to-br from-rose-800 to-rose-950 text-white font-bold shadow-xs">
               <Calculator className="w-5 h-5 text-amber-300" />
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <h2 className="text-lg sm:text-xl font-bold text-stone-900 dark:text-white font-athletic">
+                <h2
+                  id="pace-calc-modal-title"
+                  className="text-lg sm:text-xl font-bold text-stone-900 dark:text-white font-athletic"
+                >
                   목표 페이스 계산기
                 </h2>
                 <span className="text-[10px] px-2.5 py-0.5 rounded-md bg-rose-100 dark:bg-rose-950 text-rose-900 dark:text-rose-300 border border-rose-300 dark:border-rose-800 font-semibold font-athletic">
@@ -286,16 +317,18 @@ export const PaceCalculatorModal: React.FC<PaceCalculatorModalProps> = ({
             </div>
           </div>
           <button
+            type="button"
             onClick={onClose}
-            className="p-2 rounded-xl text-stone-400 hover:text-stone-700 dark:hover:text-white hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors cursor-pointer"
-            title="닫기"
+            aria-label="목표 페이스 계산기 닫기"
+            className="p-2 rounded-xl text-stone-500 hover:text-stone-700 dark:hover:text-white hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors cursor-pointer"
+            title="닫기 (ESC)"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         {/* Navigation Switcher: 레이스 목표 페이스 vs 포인트 빌드업주 */}
-        <div className="flex items-center border-b border-stone-200 dark:border-stone-800 bg-stone-100/70 dark:bg-stone-850/70 px-4 pt-2 gap-2 overflow-x-auto">
+        <div className="shrink-0 flex items-center border-b border-stone-200 dark:border-stone-800 bg-stone-100/70 dark:bg-stone-850/70 px-4 pt-2 gap-2 overflow-x-auto">
           <button
             type="button"
             onClick={() => setCalcTab('race')}
@@ -323,7 +356,7 @@ export const PaceCalculatorModal: React.FC<PaceCalculatorModalProps> = ({
         </div>
 
         {/* Modal Body */}
-        <div className="p-4 sm:p-6 space-y-6 max-h-[80vh] overflow-y-auto custom-scrollbar">
+        <div className="p-4 sm:p-6 space-y-6 flex-1 min-h-0 overflow-y-auto custom-scrollbar">
           {calcTab === 'buildup' ? (
             <BuildupPaceCalculatorSection currentVDOT={currentVDOT} />
           ) : (
@@ -351,7 +384,7 @@ export const PaceCalculatorModal: React.FC<PaceCalculatorModalProps> = ({
                     onClick={() => handleSelectPreset(p)}
                     className={`py-2 px-1 rounded-xl text-xs font-bold border transition-all cursor-pointer flex flex-col items-center justify-center ${
                       isSelected
-                        ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm font-extrabold'
+                        ? 'bg-emerald-700 text-white border-emerald-700 shadow-sm font-extrabold'
                         : 'bg-white dark:bg-stone-800 text-stone-700 dark:text-stone-200 border-stone-200 dark:border-stone-700 hover:border-emerald-300 dark:hover:border-emerald-500 hover:text-stone-900 dark:hover:text-white shadow-2xs'
                     }`}
                   >
@@ -364,9 +397,16 @@ export const PaceCalculatorModal: React.FC<PaceCalculatorModalProps> = ({
 
             {/* Direct Distance Input */}
             <div className="pt-2 border-t border-stone-200 dark:border-stone-750 flex items-center gap-3">
-              <span className="text-xs text-stone-500 dark:text-stone-400 whitespace-nowrap">또는 직접 입력:</span>
+              <label
+                htmlFor="pace-calc-custom-distance"
+                className="text-xs text-stone-600 dark:text-stone-300 whitespace-nowrap"
+              >
+                또는 직접 입력:
+              </label>
               <div className="relative flex-1">
                 <input
+                  id="pace-calc-custom-distance"
+                  name="customDistanceKm"
                   type="number"
                   step="0.01"
                   min="0.1"
@@ -386,10 +426,10 @@ export const PaceCalculatorModal: React.FC<PaceCalculatorModalProps> = ({
           {/* Section 2: Target Finish Time */}
           <div className="p-4 rounded-xl bg-stone-50 dark:bg-stone-850 border border-stone-200 dark:border-stone-750 space-y-3">
             <div className="flex items-center justify-between">
-              <label className="text-xs font-bold text-stone-700 dark:text-stone-200 flex items-center gap-1.5">
+              <span className="text-xs font-bold text-stone-700 dark:text-stone-200 flex items-center gap-1.5">
                 <Timer className="w-4 h-4 text-emerald-700 dark:text-emerald-400" />
                 <span>2. 예상 완주 시간 설정 (hh : mm : ss)</span>
-              </label>
+              </span>
               <div className="text-xs font-bold text-emerald-800 dark:text-emerald-400 font-mono">
                 총 {totalSeconds > 0 ? formatSecondsToTime(totalSeconds, true) : '00:00:00'} (
                 {totalSeconds.toLocaleString()}초)
@@ -400,16 +440,24 @@ export const PaceCalculatorModal: React.FC<PaceCalculatorModalProps> = ({
             <div className="grid grid-cols-3 gap-2.5 sm:gap-4">
               {/* Hours */}
               <div className="p-2.5 rounded-xl bg-white dark:bg-stone-800 border border-stone-200 dark:border-stone-700 text-center shadow-2xs">
-                <span className="block text-[11px] text-stone-500 dark:text-stone-400 font-medium mb-1">시간 (Hours)</span>
+                <label
+                  htmlFor="pace-calc-hours"
+                  className="block text-[11px] text-stone-600 dark:text-stone-300 font-medium mb-1"
+                >
+                  시간 (Hours)
+                </label>
                 <div className="flex items-center justify-center gap-1.5">
                   <button
                     type="button"
+                    aria-label="시간 1 감소"
                     onClick={() => setHours((prev) => Math.max(0, prev - 1))}
                     className="w-7 h-7 rounded-lg bg-stone-100 dark:bg-stone-700 text-stone-700 dark:text-white hover:bg-stone-200 dark:hover:bg-stone-600 border border-stone-300 dark:border-stone-600 text-sm font-bold flex items-center justify-center cursor-pointer"
                   >
                     -
                   </button>
                   <input
+                    id="pace-calc-hours"
+                    name="targetHours"
                     type="number"
                     min="0"
                     max="23"
@@ -419,6 +467,7 @@ export const PaceCalculatorModal: React.FC<PaceCalculatorModalProps> = ({
                   />
                   <button
                     type="button"
+                    aria-label="시간 1 증가"
                     onClick={() => setHours((prev) => prev + 1)}
                     className="w-7 h-7 rounded-lg bg-stone-100 dark:bg-stone-700 text-stone-700 dark:text-white hover:bg-stone-200 dark:hover:bg-stone-600 border border-stone-300 dark:border-stone-600 text-sm font-bold flex items-center justify-center cursor-pointer"
                   >
@@ -429,16 +478,24 @@ export const PaceCalculatorModal: React.FC<PaceCalculatorModalProps> = ({
 
               {/* Minutes */}
               <div className="p-2.5 rounded-xl bg-white dark:bg-stone-800 border border-stone-200 dark:border-stone-700 text-center shadow-2xs">
-                <span className="block text-[11px] text-stone-500 dark:text-stone-400 font-medium mb-1">분 (Minutes)</span>
+                <label
+                  htmlFor="pace-calc-minutes"
+                  className="block text-[11px] text-stone-600 dark:text-stone-300 font-medium mb-1"
+                >
+                  분 (Minutes)
+                </label>
                 <div className="flex items-center justify-center gap-1.5">
                   <button
                     type="button"
+                    aria-label="분 1 감소"
                     onClick={() => adjustMinutes(-1)}
                     className="w-7 h-7 rounded-lg bg-stone-100 dark:bg-stone-700 text-stone-700 dark:text-white hover:bg-stone-200 dark:hover:bg-stone-600 border border-stone-300 dark:border-stone-600 text-sm font-bold flex items-center justify-center cursor-pointer"
                   >
                     -
                   </button>
                   <input
+                    id="pace-calc-minutes"
+                    name="targetMinutes"
                     type="number"
                     min="0"
                     max="59"
@@ -448,6 +505,7 @@ export const PaceCalculatorModal: React.FC<PaceCalculatorModalProps> = ({
                   />
                   <button
                     type="button"
+                    aria-label="분 1 증가"
                     onClick={() => adjustMinutes(1)}
                     className="w-7 h-7 rounded-lg bg-stone-100 dark:bg-stone-700 text-stone-700 dark:text-white hover:bg-stone-200 dark:hover:bg-stone-600 border border-stone-300 dark:border-stone-600 text-sm font-bold flex items-center justify-center cursor-pointer"
                   >
@@ -458,16 +516,24 @@ export const PaceCalculatorModal: React.FC<PaceCalculatorModalProps> = ({
 
               {/* Seconds */}
               <div className="p-2.5 rounded-xl bg-white dark:bg-stone-800 border border-stone-200 dark:border-stone-700 text-center shadow-2xs">
-                <span className="block text-[11px] text-stone-500 dark:text-stone-400 font-medium mb-1">초 (Seconds)</span>
+                <label
+                  htmlFor="pace-calc-seconds"
+                  className="block text-[11px] text-stone-600 dark:text-stone-300 font-medium mb-1"
+                >
+                  초 (Seconds)
+                </label>
                 <div className="flex items-center justify-center gap-1.5">
                   <button
                     type="button"
+                    aria-label="초 1 감소"
                     onClick={() => adjustSeconds(-1)}
                     className="w-7 h-7 rounded-lg bg-stone-100 dark:bg-stone-700 text-stone-700 dark:text-white hover:bg-stone-200 dark:hover:bg-stone-600 border border-stone-300 dark:border-stone-600 text-sm font-bold flex items-center justify-center cursor-pointer"
                   >
                     -
                   </button>
                   <input
+                    id="pace-calc-seconds"
+                    name="targetSeconds"
                     type="number"
                     min="0"
                     max="59"
@@ -477,6 +543,7 @@ export const PaceCalculatorModal: React.FC<PaceCalculatorModalProps> = ({
                   />
                   <button
                     type="button"
+                    aria-label="초 1 증가"
                     onClick={() => adjustSeconds(1)}
                     className="w-7 h-7 rounded-lg bg-stone-100 dark:bg-stone-700 text-stone-700 dark:text-white hover:bg-stone-200 dark:hover:bg-stone-600 border border-stone-300 dark:border-stone-600 text-sm font-bold flex items-center justify-center cursor-pointer"
                   >
@@ -713,7 +780,7 @@ export const PaceCalculatorModal: React.FC<PaceCalculatorModalProps> = ({
         </div>
 
         {/* Footer Actions */}
-        <div className="p-4 sm:p-5 border-t border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-stone-850 flex items-center justify-between gap-3">
+        <div className="shrink-0 p-4 sm:p-5 border-t border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-stone-850 flex items-center justify-between gap-3">
           {calcTab === 'race' ? (
             <button
               type="button"

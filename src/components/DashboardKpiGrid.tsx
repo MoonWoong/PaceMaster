@@ -270,16 +270,16 @@ export const DashboardKpiGrid: React.FC<DashboardKpiGridProps> = ({
   return (
     <div
       aria-label="핵심 러닝 지표 요약"
-      className="hidden lg:grid grid-cols-2 lg:grid-cols-4 gap-3 mb-5"
+      className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3 mb-5"
     >
       {/* 1. 주간 달성률 */}
-      <article className="glass-panel rounded-2xl p-3.5 lg:p-3 border border-emerald-600/20 dark:border-stone-800 bg-white/95 dark:bg-stone-900/95 flex flex-col justify-between min-w-0 transition-colors">
-        <div className="flex items-center justify-between gap-1.5">
+      <article className="glass-panel rounded-2xl p-3 sm:p-3.5 lg:p-3 border border-emerald-600/20 dark:border-stone-800 bg-white/95 dark:bg-stone-900/95 flex flex-col justify-between min-w-0 transition-colors">
+        <div className="flex items-center justify-between gap-1">
           <h3 className="text-[11px] font-bold text-stone-600 dark:text-stone-300 tracking-tight whitespace-nowrap">
             주간 달성률
           </h3>
-          <div className="flex items-center gap-1 min-w-0">
-            <span className="text-[10px] font-mono tabular-nums text-stone-500 dark:text-stone-400 whitespace-nowrap">
+          <div className="flex items-center gap-0.5 sm:gap-1 min-w-0">
+            <span className="text-[9.5px] sm:text-[10px] font-mono tabular-nums text-stone-500 dark:text-stone-400 whitespace-nowrap truncate">
               {weeklyProgress.weekRangeLabel}
             </span>
             {!isEditingTarget && (
@@ -337,16 +337,16 @@ export const DashboardKpiGrid: React.FC<DashboardKpiGridProps> = ({
               </button>
             </form>
           ) : (
-            <div className="flex items-baseline justify-between gap-1.5">
+            <div className="flex items-baseline justify-between gap-1">
               <div className="flex items-baseline gap-0.5">
-                <span className="text-2xl lg:text-[26px] font-black font-athletic tabular-nums leading-none text-emerald-800 dark:text-emerald-300">
+                <span className="text-xl sm:text-2xl lg:text-[26px] font-black font-athletic tabular-nums leading-none text-emerald-800 dark:text-emerald-300">
                   {weeklyProgress.pct}
                 </span>
                 <span className="text-xs font-bold text-emerald-700 dark:text-emerald-400">
                   %
                 </span>
               </div>
-              <span className="text-[11px] font-mono font-semibold tabular-nums text-stone-700 dark:text-stone-200 whitespace-nowrap">
+              <span className="text-[10px] sm:text-[11px] font-mono font-semibold tabular-nums text-stone-700 dark:text-stone-200 whitespace-nowrap">
                 {weeklyProgress.loggedKm.toFixed(1)}/{weeklyProgress.targetKm.toFixed(1)}km
               </span>
             </div>
@@ -371,7 +371,7 @@ export const DashboardKpiGrid: React.FC<DashboardKpiGridProps> = ({
           </div>
         </div>
 
-        <div className="pt-2 border-t border-stone-200/80 dark:border-stone-800 flex items-center justify-between gap-1.5 text-[11px] text-stone-600 dark:text-stone-400">
+        <div className="pt-2 border-t border-stone-200/80 dark:border-stone-800 flex items-center justify-between gap-1 text-[10px] sm:text-[11px] text-stone-600 dark:text-stone-400">
           <span className="tabular-nums whitespace-nowrap">{weeklyProgress.thisWeekSessions}회 완료</span>
           <span className="tabular-nums font-medium text-stone-800 dark:text-stone-200 truncate">
             {weeklyProgress.remainingKm > 0
@@ -382,19 +382,19 @@ export const DashboardKpiGrid: React.FC<DashboardKpiGridProps> = ({
       </article>
 
       {/* 2. ACWR · 컨디션 */}
-      <article className="glass-panel rounded-2xl p-3.5 lg:p-3 border border-emerald-600/20 dark:border-stone-800 bg-white/95 dark:bg-stone-900/95 flex flex-col justify-between min-w-0 transition-colors">
-        <div className="flex items-baseline justify-between gap-1.5">
+      <article className="glass-panel rounded-2xl p-3 sm:p-3.5 lg:p-3 border border-emerald-600/20 dark:border-stone-800 bg-white/95 dark:bg-stone-900/95 flex flex-col justify-between min-w-0 transition-colors">
+        <div className="flex items-baseline justify-between gap-1">
           <h3 className="text-[11px] font-bold text-stone-600 dark:text-stone-300 tracking-tight whitespace-nowrap">
             ACWR · 컨디션
           </h3>
-          <span className="text-[10px] font-mono tabular-nums text-stone-500 dark:text-stone-400 whitespace-nowrap">
+          <span className="text-[9.5px] sm:text-[10px] font-mono tabular-nums text-stone-500 dark:text-stone-400 whitespace-nowrap">
             {acwrMetrics.rolling.baseDateLabel} 기준
           </span>
         </div>
 
         <div className="my-1.5">
-          <div className="flex items-baseline justify-between gap-1.5">
-            <span className="text-2xl lg:text-[26px] font-black font-athletic tabular-nums leading-none text-stone-900 dark:text-white">
+          <div className="flex items-baseline justify-between gap-1">
+            <span className="text-xl sm:text-2xl lg:text-[26px] font-black font-athletic tabular-nums leading-none text-stone-900 dark:text-white">
               {acwrMetrics.rolling.chronicLoadKm > 0
                 ? acwrMetrics.rolling.acwr.toFixed(2)
                 : 'N/A'}
@@ -412,27 +412,27 @@ export const DashboardKpiGrid: React.FC<DashboardKpiGridProps> = ({
           </div>
         </div>
 
-        <div className="pt-2 border-t border-stone-200/80 dark:border-stone-800 flex items-center justify-between gap-1.5 text-[11px] text-stone-600 dark:text-stone-400">
+        <div className="pt-2 border-t border-stone-200/80 dark:border-stone-800 flex items-center justify-between gap-1 text-[10px] sm:text-[11px] text-stone-600 dark:text-stone-400">
           <span className="truncate">{acwrMetrics.status.rangeNote}</span>
-          <span className="font-mono text-[10px] tabular-nums whitespace-nowrap text-stone-700 dark:text-stone-300">
+          <span className="font-mono text-[9.5px] sm:text-[10px] tabular-nums whitespace-nowrap text-stone-700 dark:text-stone-300">
             {acwrMetrics.rolling.acuteLoadKm}/{acwrMetrics.rolling.chronicLoadKm}
           </span>
         </div>
       </article>
 
       {/* 3. 월간 누적 거리 */}
-      <article className="glass-panel rounded-2xl p-3.5 lg:p-3 border border-emerald-600/20 dark:border-stone-800 bg-white/95 dark:bg-stone-900/95 flex flex-col justify-between min-w-0 transition-colors">
-        <div className="flex items-baseline justify-between gap-1.5">
+      <article className="glass-panel rounded-2xl p-3 sm:p-3.5 lg:p-3 border border-emerald-600/20 dark:border-stone-800 bg-white/95 dark:bg-stone-900/95 flex flex-col justify-between min-w-0 transition-colors">
+        <div className="flex items-baseline justify-between gap-1">
           <h3 className="text-[11px] font-bold text-stone-600 dark:text-stone-300 tracking-tight whitespace-nowrap">
             월간 누적 거리
           </h3>
-          <span className="text-[10px] font-mono tabular-nums text-stone-500 dark:text-stone-400 whitespace-nowrap">
+          <span className="text-[9.5px] sm:text-[10px] font-mono tabular-nums text-stone-500 dark:text-stone-400 whitespace-nowrap">
             {monthlyMetrics.monthLabel}
           </span>
         </div>
 
         <div className="my-2 flex items-baseline gap-1">
-          <span className="text-2xl lg:text-[26px] font-black font-athletic tabular-nums leading-none text-stone-900 dark:text-white">
+          <span className="text-xl sm:text-2xl lg:text-[26px] font-black font-athletic tabular-nums leading-none text-stone-900 dark:text-white">
             {monthlyMetrics.totalKm.toFixed(1)}
           </span>
           <span className="text-xs font-bold text-emerald-700 dark:text-emerald-400">
@@ -440,7 +440,7 @@ export const DashboardKpiGrid: React.FC<DashboardKpiGridProps> = ({
           </span>
         </div>
 
-        <div className="pt-2 border-t border-stone-200/80 dark:border-stone-800 flex items-center justify-between gap-1.5 text-[11px] text-stone-600 dark:text-stone-400">
+        <div className="pt-2 border-t border-stone-200/80 dark:border-stone-800 flex items-center justify-between gap-1 text-[10px] sm:text-[11px] text-stone-600 dark:text-stone-400">
           <span className="font-medium text-stone-800 dark:text-stone-200 tabular-nums whitespace-nowrap">
             {monthlyMetrics.sessionCount}회 세션
           </span>
@@ -463,12 +463,12 @@ export const DashboardKpiGrid: React.FC<DashboardKpiGridProps> = ({
       </article>
 
       {/* 4. 심박 드리프트 · EF */}
-      <article className="glass-panel rounded-2xl p-3.5 lg:p-3 border border-rose-600/20 dark:border-stone-800 bg-white/95 dark:bg-stone-900/95 flex flex-col justify-between min-w-0 transition-colors">
-        <div className="flex items-baseline justify-between gap-1.5">
-          <h3 className="text-[11px] font-bold text-stone-600 dark:text-stone-300 tracking-tight whitespace-nowrap">
+      <article className="glass-panel rounded-2xl p-3 sm:p-3.5 lg:p-3 border border-rose-600/20 dark:border-stone-800 bg-white/95 dark:bg-stone-900/95 flex flex-col justify-between min-w-0 transition-colors">
+        <div className="flex items-baseline justify-between gap-1">
+          <h3 className="text-[11px] font-bold text-stone-600 dark:text-stone-300 tracking-tight whitespace-nowrap truncate">
             심박 드리프트 · EF
           </h3>
-          <span className="text-[10px] font-mono tabular-nums text-stone-500 dark:text-stone-400 whitespace-nowrap">
+          <span className="text-[9.5px] sm:text-[10px] font-mono tabular-nums text-stone-500 dark:text-stone-400 whitespace-nowrap shrink-0">
             {driftEfMetrics.driftCount > 0
               ? `최근 ${driftEfMetrics.driftCount}회`
               : driftEfMetrics.efCount > 0
@@ -479,8 +479,8 @@ export const DashboardKpiGrid: React.FC<DashboardKpiGridProps> = ({
 
         <div className="my-2">
           {driftEfMetrics.hasData ? (
-            <div className="flex items-baseline justify-between gap-1.5">
-              <span className="text-2xl lg:text-[26px] font-black font-athletic tabular-nums leading-none text-stone-900 dark:text-white whitespace-nowrap">
+            <div className="flex items-baseline justify-between gap-1">
+              <span className="text-xl sm:text-2xl lg:text-[26px] font-black font-athletic tabular-nums leading-none text-stone-900 dark:text-white whitespace-nowrap">
                 {driftEfMetrics.avgDriftPct !== null
                   ? formatDriftPct(driftEfMetrics.avgDriftPct)
                   : `EF ${driftEfMetrics.avgEf!.toFixed(2)}`}
@@ -498,7 +498,7 @@ export const DashboardKpiGrid: React.FC<DashboardKpiGridProps> = ({
           )}
         </div>
 
-        <div className="pt-2 border-t border-stone-200/80 dark:border-stone-800 flex items-center justify-between gap-1.5 text-[11px] text-stone-600 dark:text-stone-400">
+        <div className="pt-2 border-t border-stone-200/80 dark:border-stone-800 flex items-center justify-between gap-1 text-[10px] sm:text-[11px] text-stone-600 dark:text-stone-400">
           <span className="font-mono font-semibold text-stone-800 dark:text-stone-200 tabular-nums whitespace-nowrap">
             {driftEfMetrics.avgEf !== null ? `EF ${driftEfMetrics.avgEf.toFixed(2)}` : 'EF --'}
           </span>

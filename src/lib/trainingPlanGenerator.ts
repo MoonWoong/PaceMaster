@@ -236,7 +236,7 @@ export function analyzeSingleRacePlan(
   }
 
   const finishSec = parseTimeToSeconds(finishTime);
-  const targetPaceRawSec = finishSec > 0 && courseDistKm > 0 ? Math.round(finishSec / courseDistKm) : 298;
+  const targetPaceRawSec = finishSec > 0 && courseDistKm > 0 ? Math.floor(finishSec / courseDistKm) : 298;
   const targetPace = formatPace(targetPaceRawSec);
 
   // Pace Intensity Level (목표 페이스의 강도 등급 판정)
@@ -750,6 +750,33 @@ export function calculateRollingAcwr(
 }
 
 /**
+ * Shared ACWR fatigue risk classifier based on yesterday's rolling 7d/28d metrics.
+ * Used as the single source of truth across Dashboard KPI, Training Logs, and Plan tabs.
+ */
+export function getAcwrFatigueRisk(
+  acwr: number,
+  acuteLoadKm: number,
+  chronicLoadKm: number
+): '안전(스위트스팟)' | '주의(과부하 위험)' | '부족(언더트레이닝)' | '회복권장' {
+  if (chronicLoadKm <= 0) {
+    return '안전(스위트스팟)';
+  }
+  if (acuteLoadKm === 0) {
+    return '부족(언더트레이닝)';
+  }
+  if (acwr > 1.3) {
+    return '주의(과부하 위험)';
+  }
+  if (acwr < 0.75) {
+    return '부족(언더트레이닝)';
+  }
+  if (acwr >= 0.8 && acwr <= 1.3) {
+    return '안전(스위트스팟)';
+  }
+  return '회복권장';
+}
+
+/**
  * In-depth Runner Workload & Training State Analyzer
  * Evaluates:
  * 1. 월요일~일요일 기준 최근 4주 완료 주간 마일리지 추이 (차트/추이용)
@@ -1023,18 +1050,7 @@ export function analyzeRunnerState(
     mileageTrend = '안정유지';
   }
 
-  let fatigueRisk: '안전(스위트스팟)' | '주의(과부하 위험)' | '부족(언더트레이닝)' | '회복권장' = '안전(스위트스팟)';
-  if (acuteLoadKm === 0) {
-    fatigueRisk = '부족(언더트레이닝)';
-  } else if (acwr > 1.3) {
-    fatigueRisk = '주의(과부하 위험)';
-  } else if (acwr < 0.75) {
-    fatigueRisk = '부족(언더트레이닝)';
-  } else if (acwr >= 0.8 && acwr <= 1.3) {
-    fatigueRisk = '안전(스위트스팟)';
-  } else {
-    fatigueRisk = acwr > 1.3 ? '주의(과부하 위험)' : '회복권장';
-  }
+  const fatigueRisk = getAcwrFatigueRisk(acwr, acuteLoadKm, chronicLoadKm);
 
   // 5. Detailed Mileage & Intensity Adaptive Adjustment Logic
   let targetWeeklyVolume = 0;

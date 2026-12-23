@@ -269,10 +269,15 @@ export const DashboardAnalyticsDeck: React.FC<DashboardAnalyticsDeckProps> = ({
           <form onSubmit={handleSaveGoalsSubmit} className="mb-4">
             <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
               <div>
-                <label className="block text-xs font-semibold text-stone-700 dark:text-stone-300 mb-1">
+                <label
+                  htmlFor="goal-target-10k"
+                  className="block text-xs font-semibold text-stone-700 dark:text-stone-300 mb-1"
+                >
                   10K 목표 (hh:mm:ss)
                 </label>
                 <input
+                  id="goal-target-10k"
+                  name="target10k"
                   type="text"
                   value={target10k}
                   onChange={(e) => setTarget10k(e.target.value)}
@@ -281,10 +286,15 @@ export const DashboardAnalyticsDeck: React.FC<DashboardAnalyticsDeckProps> = ({
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-stone-700 dark:text-stone-300 mb-1">
+                <label
+                  htmlFor="goal-target-half"
+                  className="block text-xs font-semibold text-stone-700 dark:text-stone-300 mb-1"
+                >
                   하프 마라톤 목표
                 </label>
                 <input
+                  id="goal-target-half"
+                  name="targetHalf"
                   type="text"
                   value={targetHalf}
                   onChange={(e) => setTargetHalf(e.target.value)}
@@ -293,10 +303,15 @@ export const DashboardAnalyticsDeck: React.FC<DashboardAnalyticsDeckProps> = ({
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-stone-700 dark:text-stone-300 mb-1">
+                <label
+                  htmlFor="goal-target-full"
+                  className="block text-xs font-semibold text-stone-700 dark:text-stone-300 mb-1"
+                >
                   풀코스 마라톤 목표
                 </label>
                 <input
+                  id="goal-target-full"
+                  name="targetFull"
                   type="text"
                   value={targetFull}
                   onChange={(e) => setTargetFull(e.target.value)}

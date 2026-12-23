@@ -15,6 +15,7 @@ import {
 import { RegisteredRace, RunningGoals } from '../types';
 import { calculateDDay, getTodayDateStr } from '../lib/marathonData';
 import { parseTimeToSeconds, formatPace } from '../lib/vdot';
+import { verifyRunnerSecurityKey } from '../lib/security';
 
 interface MarathonDDayHeroWidgetProps {
   races: RegisteredRace[];
@@ -72,8 +73,8 @@ export const MarathonDDayHeroWidget: React.FC<MarathonDDayHeroWidgetProps> = ({
     let phase = {
       name: '기초 지구력 구축기 (Base Phase)',
       desc: '유산소 기초(Zone 1~2) 마일리지 축적 및 부상 방지 관절 적응기',
-      color: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40',
-      badgeColor: 'text-emerald-400',
+      color: 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-900 dark:text-emerald-300 border-emerald-300 dark:border-emerald-700',
+      badgeColor: 'text-emerald-800 dark:text-emerald-400',
     };
 
     if (isPast) {
@@ -226,7 +227,7 @@ export const MarathonDDayHeroWidget: React.FC<MarathonDDayHeroWidgetProps> = ({
   const isGyeongju = race.name.includes('경주') || race.location.includes('경주');
 
   return (
-    <section className={`w-full glass-panel rounded-2xl p-5 sm:p-6 mb-5 shadow-lg relative overflow-hidden transition-all text-stone-800 dark:text-stone-100 ${
+    <section className={`w-full glass-panel rounded-2xl p-4 sm:p-6 mb-4 sm:mb-5 shadow-lg relative overflow-hidden transition-all text-stone-800 dark:text-stone-100 ${
       isGyeongju
         ? 'border-2 border-rose-600/40 dark:border-rose-700/60 bg-gradient-to-br from-rose-50/70 via-white/95 to-emerald-50/50 dark:from-rose-950/40 dark:via-stone-900/95 dark:to-emerald-950/30'
         : 'border border-emerald-600/25 dark:border-stone-800 bg-white/95 dark:bg-stone-900/95'
@@ -418,6 +419,8 @@ export const MarathonDDayHeroWidget: React.FC<MarathonDDayHeroWidgetProps> = ({
               onSubmit={async (e) => {
                 e.preventDefault();
                 if (onUpdateRace && targetRaceData.race) {
+                  const ok = await verifyRunnerSecurityKey('대회별 맞춤 목표 기록 수정');
+                  if (!ok) return;
                   await onUpdateRace({
                     ...targetRaceData.race,
                     targetTime: targetInput.trim(),

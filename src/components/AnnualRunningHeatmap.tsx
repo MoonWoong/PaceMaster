@@ -23,6 +23,7 @@ interface DayCell {
   date: Date;
   dayOfWeek: number; // 0: Mon, 1: Tue, ... 6: Sun
   month: number; // 0-11
+  isInSelectedYear: boolean;
   totalDistanceKm: number;
   sessionCount: number;
   sessions: TrainingSession[];
@@ -194,6 +195,7 @@ export const AnnualRunningHeatmap: React.FC<AnnualRunningHeatmapProps> = ({ sess
         date: new Date(iterDate),
         dayOfWeek,
         month: currentMonth,
+        isInSelectedYear: y === selectedYear,
         totalDistanceKm: dist,
         sessionCount: count,
         sessions: daySessions,
@@ -215,14 +217,16 @@ export const AnnualRunningHeatmap: React.FC<AnnualRunningHeatmapProps> = ({ sess
       weeksList.push(currentWeek);
     }
 
-    // Build precise month labels by checking each week column
+    // Build precise month labels strictly within selectedYear (prevents trailing next-year Jan label)
     const monthHeaderPositions: { colIndex: number; monthName: string }[] = [];
     let lastLabeledMonth = -1;
 
     weeksList.forEach((week, wIdx) => {
-      // Find if this week contains the start of a new month (dates 1~7)
       const startOfMonthCell = week.find(
-        (cell) => cell.month !== lastLabeledMonth && cell.date.getDate() <= 7
+        (cell) =>
+          cell.isInSelectedYear &&
+          cell.month !== lastLabeledMonth &&
+          cell.date.getDate() <= 7
       );
       if (startOfMonthCell) {
         const prev = monthHeaderPositions[monthHeaderPositions.length - 1];
@@ -284,6 +288,9 @@ export const AnnualRunningHeatmap: React.FC<AnnualRunningHeatmapProps> = ({ sess
 
   // Color classes for intensity levels
   const getCellClasses = (cell: DayCell) => {
+    if (!cell.isInSelectedYear) {
+      return 'invisible pointer-events-none';
+    }
     if (cell.isFuture) {
       return 'bg-stone-200/40 dark:bg-stone-800/40 border-stone-200 dark:border-stone-800 rounded-[3px] opacity-40 cursor-default';
     }
@@ -375,8 +382,11 @@ export const AnnualRunningHeatmap: React.FC<AnnualRunningHeatmapProps> = ({ sess
             <TrendingUp className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" />
           </div>
           <div className="flex items-baseline gap-1">
-            <span className="text-xl sm:text-2xl font-black text-stone-900 dark:text-white font-athletic">
-              {stats.totalDist.toFixed(1)}
+            <span className="text-xl sm:text-2xl font-black text-stone-900 dark:text-white font-athletic tabular-nums">
+              {stats.totalDist.toLocaleString('ko-KR', {
+                minimumFractionDigits: 1,
+                maximumFractionDigits: 1,
+              })}
             </span>
             <span className="text-xs font-bold text-emerald-800 dark:text-emerald-400">km</span>
           </div>
@@ -468,19 +478,34 @@ export const AnnualRunningHeatmap: React.FC<AnnualRunningHeatmapProps> = ({ sess
               <div className="flex gap-1">
                 {weeks.map((week, wIdx) => (
                   <div key={wIdx} className="flex flex-col gap-1">
-                    {week.map((cell) => (
-                      <div
-                        key={cell.dateStr}
-                        onMouseEnter={() => setHoveredCell(cell)}
-                        onClick={() => setHoveredCell(cell)}
-                        className={`w-3 h-3 ${getCellClasses(cell)}`}
-                        title={`${cell.dateStr}: ${
-                          cell.totalDistanceKm > 0
-                            ? `${cell.totalDistanceKm}km (${cell.sessionCount}회)`
-                            : '러닝 기록 없음'
-                        }`}
-                      />
-                    ))}
+                    {week.map((cell) =>
+                      cell.isInSelectedYear ? (
+                        <button
+                          key={cell.dateStr}
+                          type="button"
+                          onMouseEnter={() => setHoveredCell(cell)}
+                          onFocus={() => setHoveredCell(cell)}
+                          onClick={() => setHoveredCell(cell)}
+                          className={`w-3 h-3 p-0 ${getCellClasses(cell)} ${
+                            hoveredCell?.dateStr === cell.dateStr
+                              ? 'ring-2 ring-rose-600 dark:ring-rose-400 z-20'
+                              : ''
+                          }`}
+                          aria-label={`${cell.dateStr}: ${
+                            cell.totalDistanceKm > 0
+                              ? `${cell.totalDistanceKm}km (${cell.sessionCount}회)`
+                              : '러닝 기록 없음'
+                          }`}
+                          title={`${cell.dateStr}: ${
+                            cell.totalDistanceKm > 0
+                              ? `${cell.totalDistanceKm}km (${cell.sessionCount}회)`
+                              : '러닝 기록 없음'
+                          }`}
+                        />
+                      ) : (
+                        <span key={cell.dateStr} aria-hidden="true" className="w-3 h-3 invisible" />
+                      )
+                    )}
                   </div>
                 ))}
               </div>
@@ -513,9 +538,9 @@ export const AnnualRunningHeatmap: React.FC<AnnualRunningHeatmapProps> = ({ sess
                 )}
               </div>
             ) : (
-              <span className="text-[11px] text-stone-500 dark:text-stone-400 flex items-center gap-1.5">
-                <Info className="w-3.5 h-3.5 text-stone-400 dark:text-stone-500" />
-                <span>잔디밭 타일에 마우스를 올리면 해당 일자의 훈련 상세 거리를 확인할 수 있습니다.</span>
+              <span className="text-[11px] text-stone-600 dark:text-stone-400 flex items-center gap-1.5">
+                <Info className="w-3.5 h-3.5 text-stone-500 dark:text-stone-400 shrink-0" />
+                <span>잔디밭 타일을 클릭하거나 마우스를 올리면 해당 일자의 훈련 상세 거리를 확인할 수 있습니다.</span>
               </span>
             )}
           </div>

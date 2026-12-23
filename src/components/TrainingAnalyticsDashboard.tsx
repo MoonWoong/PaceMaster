@@ -751,9 +751,9 @@ export const TrainingAnalyticsDashboard: React.FC<TrainingAnalyticsDashboardProp
               <TrendingUp className="w-5 h-5 text-amber-300" />
             </div>
             <div>
-              <h3 className="text-base sm:text-lg font-bold text-stone-900 dark:text-white flex items-center gap-2 flex-wrap">
+              <h2 className="text-base sm:text-lg font-bold text-stone-900 dark:text-white flex items-center gap-2 flex-wrap">
                 <span>주간 마일리지 추세 & 훈련 강도 분석</span>
-              </h3>
+              </h2>
               <p className="text-xs text-stone-600 dark:text-stone-400">
                 훈련 부하 추세(10% 증량 룰)와 80:20 심박존 양극화 훈련 분포를 체계적으로 분석합니다.
               </p>
@@ -761,48 +761,68 @@ export const TrainingAnalyticsDashboard: React.FC<TrainingAnalyticsDashboardProp
           </div>
         </div>
 
-        {/* Time range filter buttons */}
+        {/* Time range filter buttons (syncs chart view automatically) */}
         <div className="flex items-center gap-1.5 bg-stone-100 dark:bg-stone-800 p-1 rounded-xl border border-stone-200 dark:border-stone-700 self-start sm:self-auto shadow-2xs">
           <button
             type="button"
-            onClick={() => setTimeRange('4w')}
+            onClick={() => {
+              setTimeRange('4w');
+              setMileageView('4w');
+              setHoveredWeek(null);
+              setHoveredMonth(null);
+            }}
             className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-all cursor-pointer ${
               timeRange === '4w'
-                ? 'bg-emerald-600 text-white font-bold shadow-xs'
-                : 'text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white'
+                ? 'bg-emerald-700 text-white font-bold shadow-xs'
+                : 'text-stone-700 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white'
             }`}
           >
             최근 4주
           </button>
           <button
             type="button"
-            onClick={() => setTimeRange('8w')}
+            onClick={() => {
+              setTimeRange('8w');
+              setMileageView('12w');
+              setHoveredWeek(null);
+              setHoveredMonth(null);
+            }}
             className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-all cursor-pointer ${
               timeRange === '8w'
-                ? 'bg-emerald-600 text-white font-bold shadow-xs'
-                : 'text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white'
+                ? 'bg-emerald-700 text-white font-bold shadow-xs'
+                : 'text-stone-700 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white'
             }`}
           >
             최근 8주
           </button>
           <button
             type="button"
-            onClick={() => setTimeRange('12w')}
+            onClick={() => {
+              setTimeRange('12w');
+              setMileageView('12w');
+              setHoveredWeek(null);
+              setHoveredMonth(null);
+            }}
             className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-all cursor-pointer ${
               timeRange === '12w'
-                ? 'bg-emerald-600 text-white font-bold shadow-xs'
-                : 'text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white'
+                ? 'bg-emerald-700 text-white font-bold shadow-xs'
+                : 'text-stone-700 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white'
             }`}
           >
             최근 12주
           </button>
           <button
             type="button"
-            onClick={() => setTimeRange('all')}
+            onClick={() => {
+              setTimeRange('all');
+              setMileageView('monthly');
+              setHoveredWeek(null);
+              setHoveredMonth(null);
+            }}
             className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-all cursor-pointer ${
               timeRange === 'all'
-                ? 'bg-emerald-600 text-white font-bold shadow-xs'
-                : 'text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white'
+                ? 'bg-emerald-700 text-white font-bold shadow-xs'
+                : 'text-stone-700 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white'
             }`}
           >
             전체 기간
@@ -896,8 +916,8 @@ export const TrainingAnalyticsDashboard: React.FC<TrainingAnalyticsDashboardProp
                     }}
                     className={`px-2.5 py-1 text-[11px] font-semibold rounded-md transition-all cursor-pointer ${
                       mileageView === opt.id
-                        ? 'bg-emerald-600 text-white font-bold shadow-2xs'
-                        : 'text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white'
+                        ? 'bg-emerald-700 text-white font-bold shadow-2xs'
+                        : 'text-stone-700 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white'
                     }`}
                   >
                     {opt.label}
