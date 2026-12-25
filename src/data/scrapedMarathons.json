@@ -393,6 +393,22 @@
     "host": "Wissam Terro"
   },
   {
+    "id": "race-mgo-1351",
+    "title": "2027 전마협 새해맞이 무료초청10k 런",
+    "date": "2027-01-16",
+    "dayOfWeek": "토요일",
+    "region": "충청/대전",
+    "courses": [
+      "10K",
+      "5K"
+    ],
+    "location": "금산세계인삼엑스포광장",
+    "websiteUrl": "http://mara1080.com/event/a78b48b3-2703-4fda-bdc7-5598f5154fc5",
+    "status": "접수중",
+    "isOverseas": false,
+    "host": "전국마라톤협회"
+  },
+  {
     "id": "race-overseas-2027-maui-oceanfront-marathon-maui-oceanfront-half-marathon-6-miler-5k",
     "title": "마우이 오션프런트 마라톤, 마우이 오션프런트 하프 마라톤, 6마일 러닝, 5km",
     "date": "2027-01-17",
@@ -1553,6 +1569,23 @@
     "host": "(주)머니투데이"
   },
   {
+    "id": "race-mgo-1353",
+    "title": "3·1절 108주년 기념 마라톤",
+    "date": "2027-03-01",
+    "dayOfWeek": "월요일",
+    "region": "경기/인천",
+    "courses": [
+      "하프",
+      "10K",
+      "5K"
+    ],
+    "location": "국립인천대학교 송도캠퍼스 동문",
+    "websiteUrl": "http://31day.co.kr/",
+    "status": "접수중",
+    "isOverseas": false,
+    "host": "기호일보, 로드스포츠"
+  },
+  {
     "id": "race-mgo-1339",
     "title": "서대문독립민주마라톤",
     "date": "2027-03-01",
@@ -1584,6 +1617,23 @@
     "status": "접수중",
     "isOverseas": false,
     "host": "(사)국민성공시대"
+  },
+  {
+    "id": "race-mgo-1354",
+    "title": "김해 부추 마라톤",
+    "date": "2027-03-06",
+    "dayOfWeek": "토요일",
+    "region": "경상/대구/부산",
+    "courses": [
+      "하프",
+      "10K",
+      "5K"
+    ],
+    "location": "김해대동생태체육공원 축구장",
+    "websiteUrl": "http://www.gimhae-buchu.kr/",
+    "status": "접수중",
+    "isOverseas": false,
+    "host": "김해대동면체육회, 전국러닝협회"
   },
   {
     "id": "race-mgo-1245",
@@ -2223,6 +2273,22 @@
     "host": "Cem Adabük"
   },
   {
+    "id": "race-mgo-1356",
+    "title": "2027 제2회 영암벚꽃전국마라톤대회",
+    "date": "2027-04-03",
+    "dayOfWeek": "토요일",
+    "region": "전라/광주",
+    "courses": [
+      "10K",
+      "5K"
+    ],
+    "location": "왕인박사유적지 일원",
+    "websiteUrl": "http://yeongamrun.kr/",
+    "status": "접수예정",
+    "isOverseas": false,
+    "host": "영암군,영암군체육회"
+  },
+  {
     "id": "race-overseas-2026-xm-limassol-marathon",
     "title": "XM 리마솔 마라톤",
     "date": "2027-04-03",
@@ -2271,6 +2337,23 @@
     "host": "Carlo Capalbo"
   },
   {
+    "id": "race-mgo-1357",
+    "title": "2027 서울봄꽃레이스",
+    "date": "2027-04-04",
+    "dayOfWeek": "일요일",
+    "region": "서울",
+    "courses": [
+      "하프",
+      "10K",
+      "5K"
+    ],
+    "location": "신정교하부육상트랙구장",
+    "websiteUrl": "http://www.xn--js0b99nl8d01ed7b48jylb.kr/",
+    "status": "접수중",
+    "isOverseas": false,
+    "host": "(사)대한생활체육마라톤협회"
+  },
+  {
     "id": "race-mgo-1266",
     "title": "2027 영주소백산마라톤",
     "date": "2027-04-04",
@@ -2287,6 +2370,22 @@
     "status": "접수중",
     "isOverseas": false,
     "host": "영주시, 매일신문사"
+  },
+  {
+    "id": "race-mgo-1358",
+    "title": "국립창원대&MBC경남 제3회 벚꽃마라톤",
+    "date": "2027-04-04",
+    "dayOfWeek": "일요일",
+    "region": "경상/대구/부산",
+    "courses": [
+      "10K",
+      "5K"
+    ],
+    "location": "국립창원대학교 일원",
+    "websiteUrl": "http://run.cwnu.ac.kr",
+    "status": "접수예정",
+    "isOverseas": false,
+    "host": "국립창원대학교, MBC경남"
   },
   {
     "id": "race-overseas-2026-maraton-cartago",
@@ -2411,6 +2510,22 @@
     "status": "접수중",
     "isOverseas": true,
     "host": "Lina El Kurd"
+  },
+  {
+    "id": "race-mgo-1359",
+    "title": "2027 성남 런 페스티벌(예정)",
+    "date": "2027-04-10",
+    "dayOfWeek": "토요일",
+    "region": "경기/인천",
+    "courses": [
+      "10K",
+      "5K"
+    ],
+    "location": "탄천종합운동장",
+    "websiteUrl": "http://www.snrun.co.kr",
+    "status": "접수예정",
+    "isOverseas": false,
+    "host": "성남런페스티벌조직위"
   },
   {
     "id": "race-mgo-1331",
@@ -2927,6 +3042,23 @@
     "status": "접수예정",
     "isOverseas": false,
     "host": "(주)강원도민일보"
+  },
+  {
+    "id": "race-mgo-1361",
+    "title": "2027 서천마라톤",
+    "date": "2027-04-24",
+    "dayOfWeek": "토요일",
+    "region": "충청/대전",
+    "courses": [
+      "하프",
+      "10K",
+      "5K"
+    ],
+    "location": "서천종합운동장",
+    "websiteUrl": "http://scrun.co.kr/",
+    "status": "접수중",
+    "isOverseas": false,
+    "host": "서천군체육회. 서천육상연맹"
   },
   {
     "id": "race-overseas-2026-pko-gdynia-half-marathon",
