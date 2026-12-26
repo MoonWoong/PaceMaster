@@ -32,6 +32,7 @@ import { PhysicalInfo, RunningShoe, RegisteredRace, ShoeCategory, TrainingSessio
 import { calculateDDay, getTodayDateStr } from '../lib/marathonData';
 import { verifyRunnerSecurityKey } from '../lib/security';
 import { formatPace } from '../lib/vdot';
+import { formatLocalDateStr } from '../lib/trainingPlanGenerator';
 import { ShoePhotoThumb, ShoePhotoPicker } from './ShoePhoto';
 
 interface TabMyInfoProps {
@@ -352,7 +353,7 @@ export const TabMyInfo: React.FC<TabMyInfoProps> = ({
     setNewRaceName('');
     const d = new Date();
     d.setDate(d.getDate() - 14);
-    setNewRaceDate(d.toISOString().split('T')[0]);
+    setNewRaceDate(formatLocalDateStr(d));
     setNewRaceCourse('하프 (21.0975km)');
     setNewRaceCustomKm('');
     setNewRaceCustomCourseName('');

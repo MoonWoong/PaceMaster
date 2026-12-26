@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { TrainingSession } from '../types';
 import { formatPace } from '../lib/vdot';
+import { getTodayDateStr } from '../lib/marathonData';
 
 interface AnnualRunningHeatmapProps {
   sessions: TrainingSession[];
@@ -118,7 +119,7 @@ export const AnnualRunningHeatmap: React.FC<AnnualRunningHeatmapProps> = ({ sess
   // Compute heatmap grid for the calendar year (Jan 1 to Dec 31)
   const { weeks, monthLabels, stats } = useMemo(() => {
     const today = new Date();
-    const todayStr = today.toISOString().split('T')[0];
+    const todayStr = getTodayDateStr();
 
     const yr = selectedYear;
     const startDate = new Date(yr, 0, 1);

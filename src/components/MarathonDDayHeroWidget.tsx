@@ -238,7 +238,7 @@ export const MarathonDDayHeroWidget: React.FC<MarathonDDayHeroWidgetProps> = ({
         <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4 sm:gap-5">
           {/* Prominent High-Impact D-Day Counter Box */}
           <div
-            className={`flex flex-col items-center justify-center px-4 py-3 sm:px-5 sm:py-3.5 rounded-2xl border transition-all shadow-md min-w-[125px] text-center ${
+            className={`flex flex-col items-center justify-center px-4 py-3 sm:px-5 sm:py-3.5 rounded-2xl border transition-all shadow-md min-w-[125px] text-center shrink-0 ${
               isPast
                 ? 'bg-stone-100 dark:bg-stone-800 border-stone-300 dark:border-stone-700 text-stone-500 dark:text-stone-400'
                 : daysLeft === 0
@@ -251,7 +251,7 @@ export const MarathonDDayHeroWidget: React.FC<MarathonDDayHeroWidgetProps> = ({
             <span className="text-[10px] font-bold uppercase tracking-wider text-rose-200">
               {isGyeongju ? '🌸 경주마라톤 목표' : 'TARGET RACE'}
             </span>
-            <span className="text-3xl sm:text-4xl font-black font-athletic tracking-tight mt-0.5 text-white">
+            <span className="text-3xl sm:text-4xl font-black font-athletic tracking-tight mt-0.5 text-white whitespace-nowrap">
               {dDayText}
             </span>
             <span className="text-[11px] text-rose-100/90 font-medium mt-0.5 whitespace-nowrap">

@@ -1477,21 +1477,23 @@ export const TabRunningRecords: React.FC<TabRunningRecordsProps> = ({
                                       )}
                                     </div>
 
-                                    <div className="flex items-center gap-2 self-end sm:self-center flex-shrink-0">
+                                    <div className="flex flex-wrap items-center justify-end gap-2 w-full max-w-full sm:w-auto sm:flex-nowrap sm:self-center sm:flex-shrink-0">
                                       <button
                                         onClick={() => setSharingSession(session)}
                                         className="px-2.5 py-1.5 text-xs font-semibold text-emerald-900 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/70 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 border border-emerald-200 dark:border-emerald-800 rounded-lg transition-colors cursor-pointer flex items-center gap-1.5 shadow-2xs whitespace-nowrap"
                                         title="기록 요약 이미지 저장 및 SNS 공유"
                                       >
                                         <Share2 className="w-3.5 h-3.5 flex-shrink-0" />
-                                        <span>공유/이미지 저장</span>
+                                        <span className="sm:hidden">공유</span>
+                                        <span className="hidden sm:inline">공유/이미지 저장</span>
                                       </button>
 
                                       <button
                                         onClick={() => toggleSessionDetail(session.id)}
                                         className="px-3 py-1.5 text-xs font-semibold text-stone-700 dark:text-stone-300 bg-stone-100 dark:bg-stone-800 hover:bg-stone-200 dark:hover:bg-stone-750 border border-stone-200 dark:border-stone-700 rounded-lg transition-colors cursor-pointer flex items-center gap-1 whitespace-nowrap"
                                       >
-                                        <span>{isDetailOpen ? '상세 접기' : '상세 (랩 분석)'}</span>
+                                        <span className="sm:hidden">{isDetailOpen ? '접기' : '상세'}</span>
+                                        <span className="hidden sm:inline">{isDetailOpen ? '상세 접기' : '상세 (랩 분석)'}</span>
                                         {isDetailOpen ? (
                                           <ChevronDown className="w-3.5 h-3.5" />
                                         ) : (

@@ -31,6 +31,7 @@ import {
 } from '../lib/integratedSessionAnalytics';
 import { formatPace } from '../lib/vdot';
 import { verifyRunnerSecurityKey } from '../lib/security';
+import { getTodayDateStr } from '../lib/marathonData';
 
 interface TodayWorkoutLoggerModalProps {
   isOpen: boolean;
@@ -62,7 +63,7 @@ export const TodayWorkoutLoggerModal: React.FC<TodayWorkoutLoggerModalProps> = (
   goals,
   shoes,
 }) => {
-  const todayStr = useMemo(() => new Date().toISOString().split('T')[0], []);
+  const todayStr = useMemo(() => getTodayDateStr(), []);
 
   // Form State
   const [date, setDate] = useState(todayStr);

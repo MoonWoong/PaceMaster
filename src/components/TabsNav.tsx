@@ -67,7 +67,7 @@ export const TabsNav: React.FC<TabsNavProps> = ({
   return (
     <div
       id="dashboard-tabs-section"
-      className="w-full mb-0 sticky top-2 z-30 smooth-scroll-surface"
+      className="w-full mb-0 smooth-scroll-surface"
     >
       {/* 
         Container without top border - seamlessly connects into content below

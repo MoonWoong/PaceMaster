@@ -69,6 +69,7 @@ import {
   getLocalItem,
 } from './lib/firebase';
 import { estimateBestVDOT } from './lib/vdot';
+import { getTodayDateStr } from './lib/marathonData';
 import {
   applyCurrentWeekTargetKm,
   buildDefaultComprehensivePlan,
@@ -97,11 +98,9 @@ export default function App() {
   const [runningRecords, setRunningRecords] = useState<RunningRecords>(() =>
     getLocalItem<RunningRecords>('records', DEFAULT_RECORDS)
   );
-  const [runningGoals, setRunningGoals] = useState<RunningGoals>(() => {
-    const stored = getLocalItem<RunningGoals>('goals', DEFAULT_GOALS);
-    // 하프 목표는 01:29:29 로 단일화 (예전 저장값 01:29:59 교정)
-    return stored.targetHalf === '01:29:59' ? { ...stored, targetHalf: '01:29:29' } : stored;
-  });
+  const [runningGoals, setRunningGoals] = useState<RunningGoals>(() =>
+    getLocalItem<RunningGoals>('goals', DEFAULT_GOALS)
+  );
   const [trainingSessions, setTrainingSessions] = useState<TrainingSession[]>(() => {
     const raw = getLocalItem<TrainingSession[]>('training_sessions', DEFAULT_TRAINING_SESSIONS);
     return deduplicateSessions(raw);
@@ -505,7 +504,7 @@ export default function App() {
 
   // Active target race name for dynamic footer copy
   const activeFooterRaceName = useMemo(() => {
-    const todayStr = new Date().toISOString().slice(0, 10);
+    const todayStr = getTodayDateStr();
     const upcoming = races
       .filter((r) => r.date && r.date >= todayStr && r.status !== 'completed' && !r.actualRecord)
       .sort((a, b) => a.date.localeCompare(b.date));
@@ -688,16 +687,17 @@ export default function App() {
 
           {/* Full-Width Lower Workspace (Eliminates left empty void below the fold on desktop) */}
           <div className="w-full min-w-0 flex flex-col">
-              {/* 4. Main Tabs Nav (내 정보, 러닝기록, 훈련계획, 마라톤 대회) */}
               <div>
-                <TabsNav
-                  activeTab={activeTab}
-                  onChangeTab={setActiveTab}
-                  shoesCount={shoes.length}
-                  sessionsCount={trainingSessions.length}
-                  racesCount={races.length}
-                />
-              </div>
+                {/* 4. Main Tabs Nav (내 정보, 러닝기록, 훈련계획, 마라톤 대회) */}
+                <div className="sticky top-0 z-30 w-full">
+                  <TabsNav
+                    activeTab={activeTab}
+                    onChangeTab={setActiveTab}
+                    shoesCount={shoes.length}
+                    sessionsCount={trainingSessions.length}
+                    racesCount={races.length}
+                  />
+                </div>
 
           {/* Connected Tab Content Deck Container - Seamlessly united with active tab */}
           <main className="w-full pb-16 pt-6 px-1 sm:px-3 lg:px-5 rounded-b-2xl sm:rounded-b-3xl bg-white/95 dark:bg-stone-900/95 border-b-2 border-x-2 border-emerald-600/30 dark:border-emerald-500/30 shadow-xl mb-8 text-stone-800 dark:text-stone-100 transition-colors">
@@ -799,6 +799,7 @@ export default function App() {
             </Suspense>
           )}
         </main>
+              </div>
 
               {/* 4. Full-Width Annual Running Heatmap below the detail tabs */}
               <div className="w-full min-w-0 [&>section]:mb-0 mb-8">

@@ -19,6 +19,7 @@ import {
   Tag,
 } from 'lucide-react';
 import { TrainingSession, RunningShoe } from '../types';
+import { getTodayDateStr } from '../lib/marathonData';
 
 interface TrainingCalendarViewProps {
   sessions: TrainingSession[];
@@ -41,7 +42,7 @@ export const TrainingCalendarView: React.FC<TrainingCalendarViewProps> = ({
 }) => {
   // Current viewed Year and Month
   const today = useMemo(() => new Date(), []);
-  const todayStr = useMemo(() => today.toISOString().split('T')[0], [today]);
+  const todayStr = useMemo(() => getTodayDateStr(), []);
 
   // Find latest session date or fallback to today
   const initialYearMonth = useMemo(() => {

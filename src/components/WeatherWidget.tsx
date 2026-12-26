@@ -20,6 +20,7 @@ import {
   Umbrella,
   X,
 } from 'lucide-react';
+import { formatLocalDateStr } from '../lib/trainingPlanGenerator';
 
 export interface CurrentWeatherData {
   temp: number;
@@ -388,7 +389,7 @@ export const WeatherProvider: React.FC<{ children: React.ReactNode }> = ({ child
         const today = new Date();
         const fallbackDays: DailyForecastItem[] = [
           {
-            dateStr: today.toISOString().split('T')[0],
+            dateStr: formatLocalDateStr(today),
             dayName: '오늘',
             dateLabel: `오늘 (${String(today.getMonth() + 1).padStart(2, '0')}.${String(
               today.getDate()
@@ -409,7 +410,7 @@ export const WeatherProvider: React.FC<{ children: React.ReactNode }> = ({ child
             },
           },
           {
-            dateStr: new Date(today.getTime() + 86400000).toISOString().split('T')[0],
+            dateStr: formatLocalDateStr(new Date(today.getTime() + 86400000)),
             dayName: '내일',
             dateLabel: `내일 (${String(today.getMonth() + 1).padStart(2, '0')}.${String(
               today.getDate() + 1
@@ -430,7 +431,7 @@ export const WeatherProvider: React.FC<{ children: React.ReactNode }> = ({ child
             },
           },
           {
-            dateStr: new Date(today.getTime() + 172800000).toISOString().split('T')[0],
+            dateStr: formatLocalDateStr(new Date(today.getTime() + 172800000)),
             dayName: '모레',
             dateLabel: `모레 (${String(today.getMonth() + 1).padStart(2, '0')}.${String(
               today.getDate() + 2

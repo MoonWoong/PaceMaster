@@ -374,7 +374,7 @@ export const WeeklyDistanceBarChart: React.FC<WeeklyDistanceBarChartProps> = ({
       </div>
 
       {/* 4 Key Stat Badges Row */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3 mb-6 relative z-10">
+      <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-2 xl:grid-cols-4 gap-2.5 sm:gap-3 mb-6 relative z-10">
         {/* Total Distance Card */}
         <div className="p-3 sm:p-3.5 rounded-xl bg-stone-50/90 dark:bg-stone-850/90 border border-stone-200 dark:border-stone-800 shadow-xs relative overflow-hidden">
           <div className="flex items-center justify-between text-[11px] text-stone-600 dark:text-stone-400 mb-1">

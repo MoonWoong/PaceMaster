@@ -136,7 +136,7 @@ export const DashboardAnalyticsDeck: React.FC<DashboardAnalyticsDeckProps> = ({
               마일리지 & 생체 분석 덱
             </span>
             <span className="text-stone-400">/</span>
-            <span className="text-rose-900 dark:text-rose-300 font-bold truncate">
+            <span className="text-rose-900 dark:text-rose-300 font-bold whitespace-normal leading-tight">
               {currentTab === 'rolling7' && '최근 7일간 일자별 훈련 마일리지 대시보드'}
               {currentTab === 'weekly' && '주간 마일리지 추세 & 훈련 부하 강도 분석'}
               {currentTab === 'heartrate' && '페이스별 심박 흐름 & 심폐 유산소 효율 분석'}
@@ -174,7 +174,7 @@ export const DashboardAnalyticsDeck: React.FC<DashboardAnalyticsDeckProps> = ({
                 >
                   <Icon className="w-3.5 sm:w-4 h-3.5 sm:h-4" />
                 </div>
-                <span className={`text-xs sm:text-sm truncate ${isActive ? 'font-black tracking-tight text-stone-900 dark:text-white' : 'font-semibold'}`}>
+                <span className={`text-[11px] sm:text-xs md:text-sm truncate ${isActive ? 'font-black tracking-tight text-stone-900 dark:text-white' : 'font-semibold'}`}>
                   {tab.label}
                 </span>
                 {isActive && (
