@@ -519,7 +519,7 @@ export default function App() {
           {/* Top Overview Section: Desktop 2-Column Split (Left 32% Poster + Profile | Right 68% Header + D-Day + KPIs + Analytics Deck) */}
           <div className="flex flex-col lg:flex-row lg:items-start lg:gap-7 xl:gap-8 mb-6">
             {/* Left Aside: 3:4 Joyful Run Crew Poster + Runner Profile Card (Desktop left column; Mobile placed below D-Day & KPI grid with collapsible poster) */}
-            <aside className="w-full lg:w-[32%] lg:shrink-0 mb-5 lg:mb-0 space-y-3 max-lg:order-4 lg:sticky lg:top-4 lg:self-start">
+            <aside className="w-full lg:w-[32%] lg:shrink-0 mb-5 lg:mb-0 space-y-3 max-lg:order-5 lg:sticky lg:top-4 lg:self-start">
               {/* Desktop Full 3:4 Poster */}
               <figure className="hidden lg:flex w-full flex-col rounded-3xl overflow-hidden border border-emerald-600/20 dark:border-stone-800 bg-white/95 dark:bg-stone-900/95 shadow-lg transition-colors">
                 <div className="p-0">
@@ -558,58 +558,6 @@ export default function App() {
                 totalDistanceKm={totalDistanceKm}
                 onSaveRecords={handleSaveRecords}
               />
-
-              {/* Mobile Collapsible Crew Poster (native <details> disclosure so mobile above-the-fold focuses on running metrics) */}
-              <details className="lg:hidden group rounded-2xl overflow-hidden border border-emerald-600/20 dark:border-stone-800 bg-white/95 dark:bg-stone-900/95 shadow-sm transition-colors">
-                <summary className="list-none [&::-webkit-details-marker]:hidden px-3.5 py-2.5 min-h-[44px] flex items-center justify-between gap-3 cursor-pointer select-none">
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    {!posterImgError && (
-                      <img
-                        src="/joyfulrun-crew.jpg"
-                        alt=""
-                        aria-hidden="true"
-                        referrerPolicy="no-referrer"
-                        onError={() => setPosterImgError(true)}
-                        className="w-8 h-10 rounded-md object-cover object-center border border-stone-200 dark:border-stone-700 shrink-0"
-                      />
-                    )}
-                    <div className="min-w-0">
-                      <div className="text-xs font-extrabold tracking-tight text-stone-900 dark:text-stone-100 truncate">
-                        JOYFUL RUN CREW
-                      </div>
-                      <div className="text-[10px] font-mono text-stone-500 dark:text-stone-400 truncate">
-                        23rd Hangang Marathon 포스터
-                      </div>
-                    </div>
-                  </div>
-                  <span className="text-[11px] font-bold text-emerald-800 dark:text-emerald-400 px-2.5 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 shrink-0">
-                    <span className="group-open:hidden">펼쳐보기</span>
-                    <span className="hidden group-open:inline">접기</span>
-                  </span>
-                </summary>
-                <div className="px-4 pb-4 pt-1 border-t border-stone-200/80 dark:border-stone-800">
-                  <div className="relative w-full aspect-[3/4] overflow-hidden rounded-xl bg-stone-100 dark:bg-stone-950">
-                    {!posterImgError ? (
-                      <img
-                        src="/joyfulrun-crew.jpg"
-                        alt="JOYFUL RUN RUNNING CREW 팝아트 러너 포스터 (배번 1140–1144)"
-                        referrerPolicy="no-referrer"
-                        onError={() => setPosterImgError(true)}
-                        className="w-full h-full object-cover object-center block"
-                      />
-                    ) : (
-                      <div className="w-full h-full flex flex-col items-center justify-center p-6 text-center bg-gradient-to-br from-rose-900 via-stone-900 to-emerald-950 text-stone-100">
-                        <span className="text-2xl font-black font-athletic tracking-tight">
-                          JOYFUL RUN
-                        </span>
-                        <span className="text-xs font-mono text-stone-300 mt-1">
-                          RUNNING CREW · 1140–1144
-                        </span>
-                      </div>
-                    )}
-                  </div>
-                </div>
-              </details>
             </aside>
 
             {/* Right Workspace (68% on lg+): Header -> D-Day -> 4-Col KPI -> Analytics Deck -> TabsNav -> Main -> Heatmap -> Backup -> Footer */}
@@ -627,6 +575,36 @@ export default function App() {
                 />
               </div>
 
+              {/* Mobile Always-Expanded Crew Poster (directly under Header) */}
+              <figure className="lg:hidden max-lg:order-2 w-full mb-4 rounded-2xl overflow-hidden border border-emerald-600/20 dark:border-stone-800 bg-white/95 dark:bg-stone-900/95 shadow-sm transition-colors">
+                <div className="relative w-full aspect-[3/4] overflow-hidden bg-stone-100 dark:bg-stone-950">
+                  {!posterImgError ? (
+                    <img
+                      src="/joyfulrun-crew.jpg"
+                      alt="JOYFUL RUN RUNNING CREW 팝아트 러너 포스터 (배번 1140–1144)"
+                      referrerPolicy="no-referrer"
+                      onError={() => setPosterImgError(true)}
+                      className="w-full h-full object-cover object-center block"
+                    />
+                  ) : (
+                    <div className="w-full h-full flex flex-col items-center justify-center p-6 text-center bg-gradient-to-br from-rose-900 via-stone-900 to-emerald-950 text-stone-100">
+                      <span className="text-2xl font-black font-athletic tracking-tight">
+                        JOYFUL RUN
+                      </span>
+                      <span className="text-xs font-mono text-stone-300 mt-1">
+                        RUNNING CREW · 1140–1144
+                      </span>
+                    </div>
+                  )}
+                </div>
+                <figcaption className="px-3.5 py-2 border-t border-stone-200/80 dark:border-stone-800 bg-white/95 dark:bg-stone-900/95 flex items-center justify-between gap-2 text-[11px] font-semibold tracking-wide text-stone-600 dark:text-stone-300">
+                  <span className="whitespace-nowrap">JOYFUL RUN CREW</span>
+                  <span className="font-mono tabular-nums text-stone-500 dark:text-stone-400 whitespace-nowrap shrink-0">
+                    23rd Hangang Marathon
+                  </span>
+                </figcaption>
+              </figure>
+
               {/* Sync Success / Notification Toast */}
               {syncToastMessage && (
                 <div className="fixed bottom-6 right-6 z-50 animate-bounce">
@@ -639,7 +617,7 @@ export default function App() {
 
               {/* Cloud Hydration Banner on Fresh Load */}
               {isSyncing && trainingSessions.length === 0 && (
-                <div className="w-full mb-4 p-3 rounded-2xl bg-emerald-50/90 dark:bg-emerald-950/70 border border-emerald-300 dark:border-emerald-700/80 shadow-sm flex items-center justify-between gap-3 text-xs text-emerald-950 dark:text-emerald-200 max-lg:order-2">
+                <div className="w-full mb-4 p-3 rounded-2xl bg-emerald-50/90 dark:bg-emerald-950/70 border border-emerald-300 dark:border-emerald-700/80 shadow-sm flex items-center justify-between gap-3 text-xs text-emerald-950 dark:text-emerald-200 max-lg:order-3">
                   <div className="flex items-center gap-2.5">
                     <div className="w-4 h-4 border-2 border-emerald-600 border-t-transparent rounded-full animate-spin shrink-0" />
                     <span className="font-bold">클라우드에서 러닝 기록과 훈련 데이터를 동기화하고 있습니다...</span>
@@ -649,7 +627,7 @@ export default function App() {
               )}
 
               {/* 1. Nearest Marathon Target Race D-Day Hero Widget */}
-              <div className="max-lg:order-2">
+              <div className="max-lg:order-3">
                 <MarathonDDayHeroWidget
                   races={races}
                   goals={runningGoals}
@@ -661,7 +639,7 @@ export default function App() {
               </div>
 
               {/* 2. Responsive 2x2 (Mobile) / 4-Column (Desktop) KPI Summary Strip */}
-              <div className="max-lg:order-3">
+              <div className="max-lg:order-4">
                 <DashboardKpiGrid
                   sessions={trainingSessions}
                   comprehensivePlan={effectiveComprehensivePlan}
@@ -670,7 +648,7 @@ export default function App() {
               </div>
 
               {/* 3. Full-Width Analytics Deck */}
-              <div className="w-full min-w-0 [&>section]:mb-0 max-lg:order-5">
+              <div className="w-full min-w-0 [&>section]:mb-0 max-lg:order-6">
                 <DashboardAnalyticsDeck
                   sessions={trainingSessions}
                   records={runningRecords}
