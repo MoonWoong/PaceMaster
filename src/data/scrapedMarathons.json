@@ -1,37 +1,5 @@
 [
   {
-    "id": "race-mgo-1125",
-    "title": "2026 코리아 시즌 레이스",
-    "date": "2026-12-26",
-    "dayOfWeek": "토요일",
-    "region": "서울",
-    "courses": [
-      "하프",
-      "10K",
-      "5K"
-    ],
-    "location": "상암월드컵공원 평화광장",
-    "websiteUrl": "http://k-run.kr",
-    "status": "접수마감",
-    "isOverseas": false,
-    "host": "(사)한국경비원협회중앙회"
-  },
-  {
-    "id": "race-overseas-2025-lidl-s-o-silvestre-de-lisboa",
-    "title": "리들 상 실베스트르 드 리스보아",
-    "date": "2026-12-26",
-    "dayOfWeek": "토요일",
-    "region": "해외",
-    "courses": [
-      "5K"
-    ],
-    "location": "포르투갈 (Portugal)",
-    "websiteUrl": "https://www.saosilvestredelisboa.com",
-    "status": "접수중",
-    "isOverseas": true,
-    "host": "Hugo Miguel Ramos Sousa"
-  },
-  {
     "id": "race-overseas-2025-s-o-silvestre-de-luanda-10km",
     "title": "상 실베스트르 드 루안다 10km",
     "date": "2026-12-31",
@@ -254,7 +222,7 @@
     ],
     "location": "금산 인삼 엑스포광장 주차장",
     "websiteUrl": "http://mara1080.com/event/2c881231-b5dd-4ae8-a587-c02d539566af",
-    "status": "접수중",
+    "status": "마감임박",
     "isOverseas": false,
     "host": "전국마라톤협회"
   },
@@ -631,7 +599,7 @@
     ],
     "location": "화성궁평항일원",
     "websiteUrl": "http://kihogprun.co.kr",
-    "status": "접수중",
+    "status": "마감임박",
     "isOverseas": false,
     "host": "기호일보, 로드스포츠"
   },
