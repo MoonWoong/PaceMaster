@@ -1131,7 +1131,7 @@
     ],
     "location": "청주 무심천 롤러스케이트장",
     "websiteUrl": "http://mara1080.com/event/b1aef378-cf4a-43b9-b2fd-a2d1ae33bc15",
-    "status": "접수중",
+    "status": "마감임박",
     "isOverseas": false,
     "host": "전국마라톤협회"
   },
@@ -2186,7 +2186,7 @@
     ],
     "location": "합천공설운동장",
     "websiteUrl": "http://www.hcmrt.or.kr/ko/index.html",
-    "status": "접수중",
+    "status": "마감임박",
     "isOverseas": false,
     "host": "합천군체육회"
   },
@@ -2252,7 +2252,7 @@
     ],
     "location": "왕인박사유적지 일원",
     "websiteUrl": "http://yeongamrun.kr/",
-    "status": "접수예정",
+    "status": "접수중",
     "isOverseas": false,
     "host": "영암군,영암군체육회"
   },
@@ -2335,7 +2335,7 @@
     ],
     "location": "영주시민운동장",
     "websiteUrl": "http://www.sobaekmarathon.go.kr",
-    "status": "접수중",
+    "status": "마감임박",
     "isOverseas": false,
     "host": "영주시, 매일신문사"
   },
@@ -2945,7 +2945,7 @@
     ],
     "location": "오시리아 동부산관광9로",
     "websiteUrl": "http://www.badarun.co.kr",
-    "status": "접수중",
+    "status": "마감임박",
     "isOverseas": false,
     "host": "기장바다마라톤조직위"
   },
