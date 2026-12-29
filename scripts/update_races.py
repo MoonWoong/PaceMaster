@@ -6,16 +6,21 @@ PaceMaster 대회 일정 자동 갱신 스크립트.
 src/data/scrapedMarathons.json 을 갱신한다.
 
 - 국내 대회: 마라톤GO 최신 데이터로 매번 새로 만든다(오늘 이후 일정만).
-- 해외 대회: 기존 JSON의 해외 항목을 그대로 유지한다(대체 소스 없음).
+- 해외 대회: 직전 대회 데이터의 해외 항목을 그대로 유지한다(대체 소스 없음).
+  직전 데이터는 기본적으로 저장소의 src/data/scrapedMarathons.json 이고,
+  환경변수 PREVIOUS_RACES_FILE 이 있으면 그 파일을 먼저 사용한다
+  (Firestore marathon_catalog/latest 에서 내려받은 직전 데이터).
 - 갱신 시각은 src/data/racesMeta.json 에 기록한다.
 
 GitHub Actions(.github/workflows/update-races.yml)에서 매일 실행된다.
+실행 후 scripts/sync_races_firestore.py 가 결과를 Firestore 에 저장한다(커밋/푸시 없음).
 실패하면 아무 파일도 바꾸지 않고 0이 아닌 코드로 끝난다.
 """
 
 from __future__ import annotations
 
 import json
+import os
 import re
 import sys
 import urllib.request
@@ -365,10 +370,19 @@ def scrape_domestic(today: date) -> list[dict]:
 
 
 def load_previous() -> list[dict]:
-    if not RACES_PATH.exists():
+    previous_path = RACES_PATH
+    env_path = os.environ.get("PREVIOUS_RACES_FILE", "").strip()
+    if env_path:
+        candidate = Path(env_path)
+        if candidate.exists():
+            previous_path = candidate
+            print(f"[직전 데이터] PREVIOUS_RACES_FILE 사용: {candidate}")
+        else:
+            print(f"[직전 데이터] PREVIOUS_RACES_FILE({candidate}) 없음 → 저장소 JSON 사용")
+    if not previous_path.exists():
         return []
     try:
-        data = json.loads(RACES_PATH.read_text(encoding="utf-8"))
+        data = json.loads(previous_path.read_text(encoding="utf-8"))
     except json.JSONDecodeError:
         return []
     return data if isinstance(data, list) else []
