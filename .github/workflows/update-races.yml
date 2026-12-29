@@ -1,21 +1,22 @@
-name: 대회 일정 자동 갱신 (마라톤GO)
+name: 대회 일정 자동 갱신 (마라톤GO → Firestore)
 
 # PaceMaster '전체 대회' 탭의 대회 일정을 매일 자동으로 갱신한다.
 # scripts/update_races.py 가 마라톤GO의 최신 대회 데이터를 읽어
-# src/data/scrapedMarathons.json 과 src/data/racesMeta.json 을 다시 쓴다.
-# 변경이 있을 때만 커밋하므로, 평소에는 조용히 끝난다.
+# src/data/scrapedMarathons.json 과 src/data/racesMeta.json 을 다시 쓴 뒤,
+# scripts/sync_races_firestore.py 가 그 결과를 Firestore 문서
+# marathon_catalog/latest 에 저장한다.
+# 저장소에 커밋·푸시하지 않으므로 Netlify 자동 빌드·배포가 일어나지 않는다.
 
 on:
   schedule:
     # 매일 06:00 KST (21:00 UTC)
     - cron: "0 21 * * *"
     # 백업 실행: GitHub 예약 실행이 몇 시간 늦어지는 경우가 있어 09:10 KST (00:10 UTC)에 한 번 더 확인한다.
-    # 변경이 없으면 커밋하지 않고 조용히 종료된다.
     - cron: "10 0 * * *"
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: update-races
@@ -29,18 +30,13 @@ jobs:
       - name: 저장소 체크아웃
         uses: actions/checkout@v4
 
+      - name: Firestore에서 직전 대회 일정 내려받기 (해외 대회 유지용)
+        run: python3 scripts/sync_races_firestore.py --fetch-previous "$RUNNER_TEMP/previous_races.json"
+
       - name: 마라톤GO 대회 일정 수집
+        env:
+          PREVIOUS_RACES_FILE: ${{ runner.temp }}/previous_races.json
         run: python3 scripts/update_races.py
 
-      - name: 변경된 일정 커밋·푸시
-        run: |
-          set -e
-          git add src/data/scrapedMarathons.json src/data/racesMeta.json
-          if git diff --cached --quiet; then
-            echo "변경된 대회 일정이 없습니다."
-            exit 0
-          fi
-          git config user.name "PaceMaster Bot"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -m "chore(data): 대회 일정 자동 갱신 ($(TZ=Asia/Seoul date +%Y-%m-%d))"
-          git push
+      - name: Firestore marathon_catalog/latest 에 업로드·검증
+        run: python3 scripts/sync_races_firestore.py --upload
