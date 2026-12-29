@@ -1,6 +1,7 @@
 import { MarathonEvent } from '../types';
 import SCRAPED_RACES_DATA from '../data/scrapedMarathons.json';
 import RACES_META from '../data/racesMeta.json';
+import provisionedConfig from '../../firebase-applet-config.json';
 
 /**
  * Curated major premier marathon races
@@ -195,8 +196,16 @@ export interface MarathonRaceDataset {
   updatedAt: string | null;
 }
 
+// 1순위: Firestore 문서 marathon_catalog/latest (매일 자동 갱신분이 저장되는 곳)
+// 2순위: GitHub 저장소의 마지막 커밋 스냅샷 (예전 자동 커밋 시절의 fallback)
+// 3순위: 앱 빌드에 포함된 JSON (getBundledRaceDataset)
 const RACES_REMOTE_BASE =
   'https://raw.githubusercontent.com/MoonWoong/PaceMaster/main/src/data';
+const RACES_FIRESTORE_COLLECTION = 'marathon_catalog';
+const RACES_FIRESTORE_DOC_ID = 'latest';
+const RACES_FIRESTORE_PROJECT_ID = provisionedConfig.projectId || '';
+const RACES_FIRESTORE_DATABASE_ID = provisionedConfig.firestoreDatabaseId || '(default)';
+const RACES_FIRESTORE_API_KEY = provisionedConfig.apiKey || '';
 const RACES_CACHE_KEY = 'pacemaster.racesDataset.v1';
 const RACES_CACHE_TTL_MS = 6 * 60 * 60 * 1000; // 6시간
 
@@ -277,13 +286,45 @@ async function fetchJson(url: string): Promise<unknown> {
 }
 
 /**
- * 매일 자동 갱신되는 최신 대회 일정을 가져온다.
- * 앱 내장 데이터와 같은 형식이며, 실패하면 null을 돌려준다.
+ * Firestore REST 응답 문서(fields.racesJson)를 대회 일정 묶음으로 바꾼다.
+ * 형식이 맞지 않으면 null을 돌려준다.
  */
-export async function fetchLatestRaceDataset(): Promise<MarathonRaceDataset | null> {
-  const cached = readCachedDataset();
-  if (cached) return cached;
+export function parseFirestoreRaceDataset(raw: unknown): MarathonRaceDataset | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const fields = (raw as { fields?: Record<string, { stringValue?: unknown }> }).fields;
+  if (!fields || typeof fields !== 'object') return null;
+  const racesJsonField = fields.racesJson;
+  if (!racesJsonField || typeof racesJsonField.stringValue !== 'string') return null;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(racesJsonField.stringValue);
+  } catch {
+    return null;
+  }
+  if (!Array.isArray(parsed)) return null;
+  const races = dedupeUpcoming(parsed.filter(isValidRace));
+  if (races.length < 10) return null;
+  const updatedAtField = fields.updatedAt;
+  const updatedAt =
+    updatedAtField && typeof updatedAtField.stringValue === 'string' ? updatedAtField.stringValue : null;
+  return { races, updatedAt };
+}
 
+async function fetchFirestoreRaceDataset(): Promise<MarathonRaceDataset | null> {
+  if (!RACES_FIRESTORE_PROJECT_ID || !RACES_FIRESTORE_API_KEY) return null;
+  const url =
+    `https://firestore.googleapis.com/v1/projects/${RACES_FIRESTORE_PROJECT_ID}` +
+    `/databases/${RACES_FIRESTORE_DATABASE_ID}/documents/` +
+    `${RACES_FIRESTORE_COLLECTION}/${RACES_FIRESTORE_DOC_ID}?key=${RACES_FIRESTORE_API_KEY}`;
+  try {
+    const raw = await fetchJson(url);
+    return parseFirestoreRaceDataset(raw);
+  } catch {
+    return null;
+  }
+}
+
+async function fetchGithubRaceDataset(): Promise<MarathonRaceDataset | null> {
   const cacheKey = `?d=${getTodayDateStr()}`;
   try {
     const [racesRaw, metaRaw] = await Promise.all([
@@ -294,15 +335,29 @@ export async function fetchLatestRaceDataset(): Promise<MarathonRaceDataset | nu
     const races = dedupeUpcoming(racesRaw.filter(isValidRace));
     if (races.length < 10) return null;
     const meta = metaRaw as { updatedAt?: unknown } | null;
-    const dataset: MarathonRaceDataset = {
+    return {
       races,
       updatedAt: meta && typeof meta.updatedAt === 'string' ? meta.updatedAt : null,
     };
-    writeCachedDataset(dataset);
-    return dataset;
   } catch {
     return null;
   }
+}
+
+/**
+ * 매일 자동 갱신되는 최신 대회 일정을 가져온다.
+ * Firestore marathon_catalog/latest 를 먼저 읽고, 실패하면 GitHub 스냅샷 → 앱 내장 데이터 순으로 떨어지며,
+ * 모두 실패하면 null을 돌려준다(호출부가 앱 내장 일정을 그대로 유지).
+ */
+export async function fetchLatestRaceDataset(): Promise<MarathonRaceDataset | null> {
+  const cached = readCachedDataset();
+  if (cached) return cached;
+
+  const dataset =
+    (await fetchFirestoreRaceDataset()) || (await fetchGithubRaceDataset());
+  if (!dataset) return null;
+  writeCachedDataset(dataset);
+  return dataset;
 }
 
 export interface MarathonFilterOptions {
