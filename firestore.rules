@@ -1,30 +1,114 @@
 rules_version = '2';
+
+// ===============================================================
+// elated-pattern-rmn89 / ai-studio-pacemaster-827c9d41-d8d7-406e-8b0a-b27051b6e44b
+// PaceMaster ONLY (its own database, separate from MsRecord/VocalMaster/CourseMaster).
+//
+// No-login personal app (owner's explicit choice): request.auth is NOT
+// required, so every collection is schema-validated and everything else
+// is denied by default. This replaces the old catch-all
+// `match /{document=**} { allow read, write: if true; }` rule.
+//
+// Collections:
+//   runner_data/{docId}      docId in physical | records | goals | weekly_plan | training_plan
+//   shoes/{shoeId}           data.id == shoeId, required id/name/brand/category
+//   races/{raceId}           data.id == raceId, required id/name/date/course
+//   training_sessions/{id}   data.id == id, required id/date/title/totalDistanceKm/totalTime/avgPace
+//   marathon_catalog/latest  written daily by .github/workflows/update-races.yml
+//                            (scripts/sync_races_firestore.py uses the public web API key,
+//                             so this one document must stay writable without auth)
+//   test/ is NOT used by PaceMaster -> no longer allowed.
+// ===============================================================
+
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // Allow full access to application collections
+    // --- generic helpers ---
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[A-Za-z0-9_-]+$');
+    }
+    function hasRequiredFields(data, fields) { return data.keys().hasAll(fields); }
+    function hasOnlyAllowedFields(data, fields) { return data.keys().hasOnly(fields); }
+    function maxFields(data, n) { return data.keys().size() <= n; }
+    function isText(v, maxLen) { return v is string && v.size() > 0 && v.size() <= maxLen; }
+    function isValidRunnerDataId(docId) {
+      return docId in ['physical', 'records', 'goals', 'weekly_plan', 'training_plan'];
+    }
+
+    // --- domain validators (used on BOTH create and update) ---
+    function isValidShoe(data, shoeId) {
+      return data.keys().hasAll(['id', 'name', 'brand', 'category']) &&
+        data.id == shoeId && data.id is string &&
+        isText(data.name, 200) && isText(data.brand, 100) && isText(data.category, 100) &&
+        maxFields(data, 40);
+    }
+    function isValidRace(data, raceId) {
+      return data.keys().hasAll(['id', 'name', 'date', 'course']) &&
+        data.id == raceId && data.id is string &&
+        isText(data.name, 200) && isText(data.date, 40) && isText(data.course, 40) &&
+        maxFields(data, 40);
+    }
+    function isValidSession(data, sessionId) {
+      return data.keys().hasAll(['id', 'date', 'title', 'totalDistanceKm', 'totalTime', 'avgPace']) &&
+        data.id == sessionId && data.id is string &&
+        isText(data.date, 40) && isText(data.title, 200) &&
+        isText(data.totalTime, 40) && isText(data.avgPace, 40) &&
+        data.totalDistanceKm is number &&
+        maxFields(data, 40);
+    }
+    function isValidMarathonCatalog(data) {
+      return hasOnlyAllowedFields(data, ['racesJson', 'updatedAt', 'updatedAtIso', 'source', 'domesticCount', 'overseasCount', 'totalCount', 'schemaVersion']) &&
+        hasRequiredFields(data, ['racesJson', 'updatedAt', 'updatedAtIso', 'source', 'domesticCount', 'overseasCount', 'totalCount', 'schemaVersion']) &&
+        data.racesJson is string && data.racesJson.size() <= 1000000 &&
+        data.updatedAt is string && data.updatedAt.size() <= 40 &&
+        data.updatedAtIso is string && data.updatedAtIso.size() <= 40 &&
+        data.source is string && data.source.size() <= 100 &&
+        data.domesticCount is int && data.overseasCount is int && data.totalCount is int &&
+        data.schemaVersion is int && data.schemaVersion == 1;
+    }
+
+    // 1. runner_data singletons
     match /runner_data/{docId} {
-      allow read, write: if true;
+      allow get: if isValidRunnerDataId(docId);
+      allow list: if true;
+      allow create, update: if isValidRunnerDataId(docId) &&
+        hasRequiredFields(request.resource.data, ['updatedAt']) &&
+        maxFields(request.resource.data, 30);
+      allow delete: if false;
     }
 
+    // 2. shoes
     match /shoes/{shoeId} {
-      allow read, write: if true;
+      allow get, list: if true;
+      allow create, update: if isValidId(shoeId) && isValidShoe(request.resource.data, shoeId);
+      allow delete: if true;
     }
 
+    // 3. races
     match /races/{raceId} {
-      allow read, write: if true;
+      allow get, list: if true;
+      allow create, update: if isValidId(raceId) && isValidRace(request.resource.data, raceId);
+      allow delete: if true;
     }
 
+    // 4. training_sessions
     match /training_sessions/{sessionId} {
-      allow read, write: if true;
+      allow get, list: if true;
+      allow create, update: if isValidId(sessionId) && isValidSession(request.resource.data, sessionId);
+      allow delete: if true;
     }
 
-    match /test/{docId} {
-      allow read, write: if true;
+    // 5. marathon_catalog/latest (daily race schedule sync)
+    match /marathon_catalog/{docId} {
+      allow get: if docId == 'latest';
+      allow list: if true;
+      allow create, update: if docId == 'latest' && isValidMarathonCatalog(request.resource.data);
+      allow delete: if false;
     }
 
+    // Default deny for every other collection / subcollection
     match /{document=**} {
-      allow read, write: if true;
+      allow read, write: if false;
     }
   }
 }
