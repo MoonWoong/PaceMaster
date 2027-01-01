@@ -97,16 +97,16 @@ export const ShoeMileageAnalyticsCard: React.FC<ShoeMileageAnalyticsCardProps> =
       let statusColor: string;
       let badgeBg: string;
 
-      if (wearPct >= 100) {
+      if (wearPct >= 100 || shoe.isRetired) {
         status = 'overdue';
-        statusLabel = '수명 완료';
+        statusLabel = '은퇴 권장';
         statusColor = 'text-rose-800';
         badgeBg = 'bg-rose-100 text-rose-900 border-rose-300';
       } else if (wearPct >= 80) {
         status = 'near_limit';
-        statusLabel = '사용 중';
-        statusColor = 'text-stone-700 dark:text-stone-300';
-        badgeBg = 'bg-stone-100 dark:bg-stone-800 text-stone-700 dark:text-stone-300 border-stone-200 dark:border-stone-700';
+        statusLabel = '교체 준비';
+        statusColor = 'text-orange-800 dark:text-orange-300';
+        badgeBg = 'bg-orange-100 dark:bg-orange-950/70 text-orange-900 dark:text-orange-300 border-orange-300 dark:border-orange-800';
       } else if (wearPct >= 50) {
         status = 'warning';
         statusLabel = '사용 중';

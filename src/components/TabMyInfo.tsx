@@ -27,6 +27,7 @@ import {
   Tag,
   Clock,
   History,
+  ClipboardList,
 } from 'lucide-react';
 import { PhysicalInfo, RunningShoe, RegisteredRace, ShoeCategory, TrainingSession } from '../types';
 import { calculateDDay, getTodayDateStr } from '../lib/marathonData';
@@ -35,6 +36,7 @@ import { formatPace } from '../lib/vdot';
 import { formatLocalDateStr } from '../lib/trainingPlanGenerator';
 import { DEFAULT_BIRTH_YEAR } from '../lib/physicalDefaults';
 import { ShoePhotoThumb, ShoePhotoPicker } from './ShoePhoto';
+import { RaceChecklistCard } from './RaceChecklistCard';
 
 interface TabMyInfoProps {
   physicalInfo: PhysicalInfo;
@@ -139,6 +141,8 @@ export const TabMyInfo: React.FC<TabMyInfoProps> = ({
 
   // Recording Race Result & Bib Number Modal State
   const [recordingRaceResult, setRecordingRaceResult] = useState<RegisteredRace | null>(null);
+  // 대회별 출발 준비물 체크리스트 펼침 상태 (localStorage에 대회별 저장)
+  const [checklistOpenRaceId, setChecklistOpenRaceId] = useState<string | null>(null);
   const [resultBibNumber, setResultBibNumber] = useState('');
   const [resultActualRecord, setResultActualRecord] = useState('');
   const [resultActualPace, setResultActualPace] = useState('');
@@ -641,16 +645,16 @@ export const TabMyInfo: React.FC<TabMyInfoProps> = ({
       let statusColor: string;
       let badgeBg: string;
 
-      if (wearPct >= 100) {
+      if (wearPct >= 100 || shoe.isRetired) {
         status = 'overdue';
-        statusLabel = '수명 완료';
+        statusLabel = '은퇴 권장';
         statusColor = 'text-rose-900';
         badgeBg = 'bg-rose-100 text-rose-900 border-rose-300';
       } else if (wearPct >= 80) {
         status = 'near_limit';
-        statusLabel = '사용 중';
-        statusColor = 'text-stone-700 dark:text-stone-300';
-        badgeBg = 'bg-stone-100 dark:bg-stone-800 text-stone-700 dark:text-stone-300 border-stone-200 dark:border-stone-700';
+        statusLabel = '교체 준비';
+        statusColor = 'text-orange-800 dark:text-orange-300';
+        badgeBg = 'bg-orange-100 dark:bg-orange-950/70 text-orange-900 dark:text-orange-300 border-orange-300 dark:border-orange-800';
       } else if (wearPct >= 50) {
         status = 'warning';
         statusLabel = '사용 중';
@@ -1707,16 +1711,40 @@ export const TabMyInfo: React.FC<TabMyInfoProps> = ({
                           )}
                         </div>
 
-                        {/* Dedicated Action Button: 실제 완주 기록 입력 (moves to history) */}
-                        <button
-                          type="button"
-                          onClick={() => handleOpenRecordResult(race)}
-                          className="px-3 py-1.5 rounded-xl text-xs font-bold text-emerald-900 dark:text-emerald-200 bg-emerald-100 dark:bg-emerald-950/60 hover:bg-emerald-200 dark:hover:bg-emerald-900/60 border border-emerald-300 dark:border-emerald-700 transition-all flex items-center gap-1.5 cursor-pointer shadow-2xs"
-                        >
-                          <Trophy className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" />
-                          <span>실제 완주 기록 입력</span>
-                        </button>
+                        {/* Dedicated Action Buttons: 준비물 체크리스트 & 실제 완주 기록 입력 */}
+                        <div className="flex items-center gap-1.5 flex-wrap justify-end">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setChecklistOpenRaceId((prev) => (prev === race.id ? null : race.id))
+                            }
+                            aria-expanded={checklistOpenRaceId === race.id}
+                            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer shadow-2xs border ${
+                              checklistOpenRaceId === race.id
+                                ? 'bg-rose-900 text-white border-rose-800'
+                                : 'bg-rose-50 dark:bg-rose-950/50 text-rose-900 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-900/60 border-rose-300 dark:border-rose-800'
+                            }`}
+                          >
+                            <ClipboardList className="w-3.5 h-3.5" />
+                            <span>준비물 체크</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleOpenRecordResult(race)}
+                            className="px-3 py-1.5 rounded-xl text-xs font-bold text-emerald-900 dark:text-emerald-200 bg-emerald-100 dark:bg-emerald-950/60 hover:bg-emerald-200 dark:hover:bg-emerald-900/60 border border-emerald-300 dark:border-emerald-700 transition-all flex items-center gap-1.5 cursor-pointer shadow-2xs"
+                          >
+                            <Trophy className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" />
+                            <span>실제 완주 기록 입력</span>
+                          </button>
+                        </div>
                       </div>
+
+                      {/* 대회별 출발 준비물 체크리스트 (펼침) */}
+                      {checklistOpenRaceId === race.id && (
+                        <div className="mt-3">
+                          <RaceChecklistCard race={race} daysLeft={dDay.daysDiff} />
+                        </div>
+                      )}
                     </div>
                   );
                 })}

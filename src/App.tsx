@@ -1,5 +1,8 @@
 import React, { useState, useEffect, useCallback, useMemo, Suspense } from 'react';
 import { Header } from './components/Header';
+import { RoomBackLink } from './components/RoomBackLink';
+import { ShoeLifecycleAlertStrip } from './components/ShoeLifecycleAlertStrip';
+import { RaceChecklistCard } from './components/RaceChecklistCard';
 import { TabsNav, TabKey } from './components/TabsNav';
 import { TabMyInfo } from './components/TabMyInfo';
 import { SecurityPromptModal } from './components/SecurityPromptModal';
@@ -69,7 +72,7 @@ import {
   getLocalItem,
 } from './lib/firebase';
 import { estimateBestVDOT } from './lib/vdot';
-import { getTodayDateStr } from './lib/marathonData';
+import { calculateDDay, getTodayDateStr } from './lib/marathonData';
 import {
   applyCurrentWeekTargetKm,
   buildDefaultComprehensivePlan,
@@ -511,11 +514,30 @@ export default function App() {
     return upcoming[0]?.name || runningGoals?.targetRaceName || '목표 마라톤';
   }, [races, runningGoals]);
 
+  // 대회 D-3 ~ 출발: 가장 가까운 예정 대회의 출발 준비물 체크리스트를 자동 표시
+  const checklistRace = useMemo(() => {
+    const todayStr = getTodayDateStr();
+    const upcoming = races
+      .filter((r) => r.date && r.date >= todayStr && r.status !== 'completed' && !r.actualRecord)
+      .sort((a, b) => a.date.localeCompare(b.date));
+    const nearest = upcoming[0];
+    if (!nearest) return null;
+    const dDay = calculateDDay(nearest.date, todayStr);
+    if (dDay.daysDiff < 0 || dDay.daysDiff > 3) return null;
+    return { race: nearest, daysLeft: dDay.daysDiff };
+  }, [races]);
+
   return (
     <ThemeProvider>
       <div className="relative min-h-screen bg-[#F4F5F7] dark:bg-[#0F1115] text-stone-800 dark:text-stone-100 flex flex-col items-center justify-start transition-colors duration-200">
         {/* Main Widescreen Studio Container */}
         <div className="relative z-10 w-full max-w-5xl lg:max-w-[1680px] xl:max-w-[1720px] mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-6 lg:py-8 smooth-scroll-surface">
+          {/* M's Room 복귀 링크 (iframe 영화관 모드에서는 자동 숨김) */}
+          <RoomBackLink />
+
+          {/* 대시보드 상단: 러닝화 수명 단계 알림 배지 (80% 교체 준비 · 100% 은퇴 권장) */}
+          <ShoeLifecycleAlertStrip shoes={shoes} onNavigateToShoes={handleNavigateToShoes} />
+
           {/* Top Overview Section: Desktop 2-Column Split (Left 32% Poster + Profile | Right 68% Header + D-Day + KPIs + Analytics Deck) */}
           <div className="flex flex-col lg:flex-row lg:items-start lg:gap-7 xl:gap-8 mb-6">
             {/* Left Aside: 3:4 Joyful Run Crew Poster + Runner Profile Card (Desktop left column; Mobile placed below D-Day & KPI grid with collapsible poster) */}
@@ -636,6 +658,10 @@ export default function App() {
                   onNavigateToPlan={handleNavigateToPlan}
                   onUpdateRace={handleUpdateRace}
                 />
+                {/* 대회 D-3 ~ 출발: 출발 준비물 체크리스트 자동 표시 */}
+                {checklistRace && (
+                  <RaceChecklistCard race={checklistRace.race} daysLeft={checklistRace.daysLeft} />
+                )}
               </div>
 
               {/* 2. Responsive 2x2 (Mobile) / 4-Column (Desktop) KPI Summary Strip */}

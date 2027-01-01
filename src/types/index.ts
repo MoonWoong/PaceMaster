@@ -18,6 +18,8 @@ export interface RunningShoe {
   maxMileage?: number; // target lifespan km (default 600-800km)
   review: string; // 한줄평
   imageUrl?: string; // 러닝화 상품 사진 URL 또는 Data URL
+  isRetired?: boolean; // 은퇴(판매·정리) 처리 — 추천에서 제외
+  retiredAt?: string; // 은퇴 처리일 ISO
   createdAt: string;
 }
 
@@ -180,6 +182,10 @@ export interface RecommendedShoeInfo {
   brand?: string;
   category?: ShoeCategory;
   reason: string;
+  // 수명 단계 배지 (80% 교체 준비 · 100% 은퇴 권장)
+  wearPct?: number;
+  maxMileageKm?: number;
+  lifecycleStage?: 'ok' | 'replace_soon' | 'retire_recommended';
 }
 
 export interface RaceWeightDetail {

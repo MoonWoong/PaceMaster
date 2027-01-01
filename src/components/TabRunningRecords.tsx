@@ -58,6 +58,7 @@ import {
   PlanCustomOptions,
 } from '../lib/trainingPlanGenerator';
 import { attachShoeRecommendationsToPlan } from '../lib/shoeRecommender';
+import { isShoeEligibleForRecommendation } from '../lib/shoeLifecycle';
 import { verifyRunnerSecurityKey } from '../lib/security';
 import { calculateDDay } from '../lib/marathonData';
 import { computeSessionGaps, SessionGapsResult } from '../lib/gap';
@@ -66,6 +67,7 @@ import { TrainingIntensityRecommender } from './TrainingIntensityRecommender';
 import { TrainingShoeModal } from './TrainingShoeModal';
 import { TrainingCalendarView } from './TrainingCalendarView';
 import { ShoeMileageAnalyticsCard } from './ShoeMileageAnalyticsCard';
+import { ShoeLifecycleBadge } from './ShoeLifecycleBadge';
 import { CsvWorkoutUploadModal } from './CsvWorkoutUploadModal';
 
 const TcxUploadModal = React.lazy(() =>
@@ -2416,7 +2418,7 @@ export const TabRunningRecords: React.FC<TabRunningRecordsProps> = ({
                             <div className="flex flex-wrap items-center gap-1.5">
                               <span className="text-[10px] text-stone-600 dark:text-stone-400 font-semibold whitespace-nowrap">추천 러닝화:</span>
                               <strong className="text-stone-900 dark:text-white font-bold truncate max-w-[200px]">
-                                {dayPlan.recommendedShoe?.shoeName || (shoes.length > 0 ? shoes[0].name : '보유 러닝화 미등록')}
+                                {dayPlan.recommendedShoe?.shoeName || (shoes.length > 0 ? (shoes.find(isShoeEligibleForRecommendation)?.name || '수명 남은 러닝화 없음') : '보유 러닝화 미등록')}
                               </strong>
                               {dayPlan.recommendedShoe?.category && (
                                 <span
@@ -2432,6 +2434,11 @@ export const TabRunningRecords: React.FC<TabRunningRecordsProps> = ({
                                   {dayPlan.recommendedShoe.category}
                                 </span>
                               )}
+                              <ShoeLifecycleBadge
+                                stage={dayPlan.recommendedShoe?.lifecycleStage}
+                                wearPct={dayPlan.recommendedShoe?.wearPct}
+                                size="xs"
+                              />
                             </div>
                             {dayPlan.recommendedShoe?.reason && (
                               <div className="text-[11px] text-stone-700 dark:text-stone-300 mt-0.5 flex items-start gap-1.5 keep-all">

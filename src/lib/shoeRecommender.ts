@@ -5,6 +5,22 @@ import {
   ShoeCategory,
   RecommendedShoeInfo,
 } from '../types';
+import {
+  getShoeLifecycle,
+  isShoeEligibleForRecommendation,
+} from './shoeLifecycle';
+
+function lifecycleFieldsForShoe(shoe: RunningShoe): Pick<
+  RecommendedShoeInfo,
+  'wearPct' | 'maxMileageKm' | 'lifecycleStage'
+> {
+  const info = getShoeLifecycle(shoe);
+  return {
+    wearPct: info.wearPct,
+    maxMileageKm: info.maxMileageKm,
+    lifecycleStage: info.stage,
+  };
+}
 
 /**
  * Base preference score by workout type (0 ~ 60)
@@ -133,6 +149,10 @@ export function recommendShoeForWorkout(
   if (!shoes || shoes.length === 0) return undefined;
   if (workout.type === '휴식') return undefined;
 
+  // 수명 안전 가드: 은퇴 표시·수명 100% 도달(마모 완료) 신발은 추천 후보에서 제외
+  const eligibleShoes = shoes.filter(isShoeEligibleForRecommendation);
+  if (eligibleShoes.length === 0) return undefined;
+
   // 1. Analyze historical usage from recent training records
   const usageCountMap: Record<string, number> = {};
   const lastUsedTimestampMap: Record<string, number> = {};
@@ -175,7 +195,7 @@ export function recommendShoeForWorkout(
     rotationReason: string;
   }
 
-  const scoredList: ScoredShoe[] = shoes.map((shoe) => {
+  const scoredList: ScoredShoe[] = eligibleShoes.map((shoe) => {
     const shoeKey = shoe.name.trim().toLowerCase();
 
     // A. Category compatibility score (0 ~ 60)
@@ -269,7 +289,7 @@ export function recommendShoeForWorkout(
 
       // 3) Week-based alternating rotation seed:
       // Even weeks slightly favor different compatible shoes from odd weeks
-      const shoeIndex = shoes.findIndex((s) => s.id === shoe.id);
+      const shoeIndex = eligibleShoes.findIndex((s) => s.id === shoe.id);
       if ((weekNumber + shoeIndex) % 2 === 0) {
         multiWeekRotationBonus += 12;
       }
@@ -330,6 +350,7 @@ export function recommendShoeForWorkout(
     brand: best.shoe.brand,
     category: best.shoe.category,
     reason: combinedReason,
+    ...lifecycleFieldsForShoe(best.shoe),
   };
 }
 
@@ -385,6 +406,7 @@ export function attachShoeRecommendationsToPlan(
           brand: matchedShoe?.brand,
           category: matchedShoe?.category,
           reason: '실제 착용 완료 · 훈련 기록 연동',
+          ...(matchedShoe ? lifecycleFieldsForShoe(matchedShoe) : {}),
         },
       };
     }
