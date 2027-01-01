@@ -8,6 +8,19 @@ import {
   WeeklyPlanDay,
   WeeklyPlanSettings,
 } from '../types';
+import { DEFAULT_PHYSICAL } from './physicalDefaults';
+import { getKstParts } from './kstDate';
+
+/**
+ * 백업 파일명에 넣을 "YYYYMMDD"와 "HHMM"을 KST 기준으로 만든다.
+ * (예전에는 날짜는 UTC toISOString, 시각은 로컬 getHours를 섞어 썼다.)
+ */
+export function buildBackupFileStamp(now: Date = new Date()): { dateStr: string; timeStr: string } {
+  const p = getKstParts(now);
+  const dateStr = `${p.year}${String(p.month).padStart(2, '0')}${String(p.day).padStart(2, '0')}`;
+  const timeStr = `${String(p.hours).padStart(2, '0')}${String(p.minutes).padStart(2, '0')}`;
+  return { dateStr, timeStr };
+}
 
 export interface PaceMasterBackupPayload {
   version: '1.0';
@@ -52,8 +65,7 @@ export function exportBackupData(payloadData: {
   weeklyPlanSettings: WeeklyPlanSettings;
 }): void {
   const now = new Date();
-  const dateStr = now.toISOString().slice(0, 10).replace(/-/g, '');
-  const timeStr = `${String(now.getHours()).padStart(2, '0')}${String(now.getMinutes()).padStart(2, '0')}`;
+  const { dateStr, timeStr } = buildBackupFileStamp(now);
   const filename = `PaceMaster_Backup_${dateStr}_${timeStr}.json`;
 
   const backupObject: PaceMasterBackupPayload = {
@@ -112,7 +124,7 @@ export function parseAndValidateBackupJson(jsonContent: string): BackupValidatio
     const sessions = Array.isArray(dataCandidate.trainingSessions) ? dataCandidate.trainingSessions : [];
     const shoes = Array.isArray(dataCandidate.shoes) ? dataCandidate.shoes : [];
     const races = Array.isArray(dataCandidate.races) ? dataCandidate.races : [];
-    const physical = dataCandidate.physicalInfo || { height: 175, weight: 68, age: 30, birthYear: 1996 };
+    const physical = dataCandidate.physicalInfo || { ...DEFAULT_PHYSICAL };
     const records = dataCandidate.runningRecords || { pb5k: '', pb10k: '', pbHalf: '', pbFull: '', maxHr: 190, thresholdHr: 170 };
     const goals = dataCandidate.runningGoals || { target10k: '', targetHalf: '', targetFull: '' };
     const weeklyPlan = Array.isArray(dataCandidate.weeklyPlan) ? dataCandidate.weeklyPlan : [];

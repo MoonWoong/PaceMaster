@@ -10,6 +10,7 @@ import {
 import { generateComprehensivePlan } from './comprehensivePlanGenerator';
 import { enrichPlanWithTrainingLoads } from '../components/WeeklyTrainingLoadCard';
 import { calculateDDay, getTodayDateStr } from './marathonData';
+import { addDaysYmd, getKstMondayYmd, getKstTodayDateStr, normalizeYmd } from './kstDate';
 import { formatPace, parseTimeToSeconds } from './vdot';
 
 /**
@@ -75,21 +76,6 @@ export function applyCurrentWeekTargetKm(
   };
 }
 
-function getMondayLocal(d: Date): Date {
-  const copy = new Date(d.getFullYear(), d.getMonth(), d.getDate());
-  const day = copy.getDay();
-  const diff = day === 0 ? -6 : 1 - day;
-  copy.setDate(copy.getDate() + diff);
-  return copy;
-}
-
-function formatDateYmd(d: Date): string {
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, '0');
-  const dt = String(d.getDate()).padStart(2, '0');
-  return `${y}-${m}-${dt}`;
-}
-
 function parseCourseDistanceKm(course?: string): number {
   if (!course) return 10;
   const c = course.toLowerCase().trim();
@@ -103,7 +89,8 @@ function parseCourseDistanceKm(course?: string): number {
 
 function computeRecommendedBaseWeeklyKm(
   sessions: TrainingSession[],
-  currentVDOT: number
+  currentVDOT: number,
+  now: Date = new Date()
 ): number {
   if (!sessions || sessions.length === 0) {
     if (currentVDOT >= 52) return 50;
@@ -111,11 +98,13 @@ function computeRecommendedBaseWeeklyKm(
     if (currentVDOT >= 38) return 36;
     return 30;
   }
-  const now = new Date();
-  const fourWeeksAgo = new Date(now.getTime() - 28 * 24 * 60 * 60 * 1000);
+  // 세션 날짜(YYYY-MM-DD)와 오늘을 모두 KST 달력 날짜로 맞춰 비교한다.
+  // (예전에는 세션 날짜를 new Date(s.date)=UTC 00:00으로 파싱해 로컬 now와 섞어 경계가 어긋났다.)
+  const todayYmd = getKstTodayDateStr(now);
+  const cutoffYmd = addDaysYmd(todayYmd, -28);
   const recent = sessions.filter((s) => {
-    const d = new Date(s.date);
-    return !isNaN(d.getTime()) && d >= fourWeeksAgo && d <= now;
+    const ymd = normalizeYmd(s.date);
+    return ymd !== null && ymd >= cutoffYmd && ymd <= todayYmd;
   });
   if (recent.length === 0) {
     return currentVDOT >= 45 ? 42 : 36;
@@ -136,7 +125,11 @@ export function buildDefaultComprehensivePlan(params: {
   goals: RunningGoals;
 }): ComprehensiveTrainingPlan {
   const { vdot, sessions, shoes, races, goals } = params;
-  const todayStr = getTodayDateStr();
+  const now = new Date();
+  // 오늘·이번 주 월요일·기본 종료일을 모두 KST 달력 날짜로 계산한다.
+  const todayStr = getKstTodayDateStr(now);
+  const mondayYmd = getKstMondayYmd(now);
+  const defaultEndYmd = addDaysYmd(mondayYmd, 12 * 7 - 1);
   const upcomingRaces = (races || [])
     .filter((r) => {
       if (!r.date || r.status === 'completed' || r.actualRecord) return false;
@@ -153,13 +146,9 @@ export function buildDefaultComprehensivePlan(params: {
   const initPace =
     initTotalSec > 0 && initDist > 0 ? formatPace(initTotalSec / initDist) : "5'59\"";
 
-  const monday = getMondayLocal(new Date());
-  const defaultEnd = new Date(monday);
-  defaultEnd.setDate(monday.getDate() + 12 * 7 - 1);
-
   const settings: TrainingPlanPeriodSettings = {
-    startDate: formatDateYmd(monday),
-    endDate: initRace?.date || formatDateYmd(defaultEnd),
+    startDate: mondayYmd,
+    endDate: initRace?.date || defaultEndYmd,
     durationWeeks: 12,
     durationPreset: initRace ? 'to_target_race' : '12weeks',
     targetRaceId: initRace?.id,
@@ -173,7 +162,7 @@ export function buildDefaultComprehensivePlan(params: {
     speedWorkoutType: '인터벌',
     speedWorkoutTypes: ['인터벌', '템포런', '빌드업주', '변속주(파틀렉)', '언덕훈련'],
     longRunDay: '일요일',
-    baseWeeklyKm: computeRecommendedBaseWeeklyKm(sessions, vdot),
+    baseWeeklyKm: computeRecommendedBaseWeeklyKm(sessions, vdot, now),
     updatedAt: new Date().toISOString(),
   };
 

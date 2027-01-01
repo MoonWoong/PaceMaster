@@ -26,6 +26,8 @@ export interface ParsedTcx {
   date: string;
   startTime?: string;
   title?: string;
+  /** 가민 메모(TCX <Notes>) — 제목으로 덮어쓰지 않고 별도 보관 */
+  notes?: string;
   totalDistanceKm: number;
   totalTime: string;
   avgPace: string;
@@ -157,10 +159,16 @@ function parseTrackpointElement(tpEl: Element): RawTrackpoint {
   return { timeMs, hr, distM, altM, pos };
 }
 
-function extractActivityTitle(activityEl: Element): string | undefined {
+function extractActivityNotes(activityEl: Element): string | undefined {
   const notes = getDirectChild(activityEl, 'Notes')?.textContent?.trim();
-  if (notes) return notes;
+  return notes || undefined;
+}
 
+/**
+ * 활동 제목: <Name> 우선 → <Training><Plan><Name> → <Notes> 순.
+ * 예전에는 <Notes>(사용자가 적은 소감 메모)를 제목보다 먼저 써서 제목이 메모로 덮였다.
+ */
+function extractActivityTitle(activityEl: Element): string | undefined {
   const name = getDirectChild(activityEl, 'Name')?.textContent?.trim();
   if (name) return name;
 
@@ -168,6 +176,10 @@ function extractActivityTitle(activityEl: Element): string | undefined {
   const planEl = trainingEl ? getDirectChild(trainingEl, 'Plan') : undefined;
   const planName = planEl ? getDirectChild(planEl, 'Name')?.textContent?.trim() : undefined;
   if (planName) return planName;
+
+  // <Name>·<Plan><Name>이 모두 없을 때만 예전처럼 메모를 제목으로 대신한다.
+  const notes = extractActivityNotes(activityEl);
+  if (notes) return notes;
 
   return undefined;
 }
@@ -579,6 +591,7 @@ export function parseTcx(xml: string, opts?: ParseTcxOptions): ParsedTcx {
     date,
     startTime,
     title: extractActivityTitle(activityEl),
+    notes: extractActivityNotes(activityEl),
     totalDistanceKm,
     totalTime,
     avgPace,

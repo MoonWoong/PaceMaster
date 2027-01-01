@@ -20,6 +20,7 @@ import {
   saveWeeklyPlanSettings,
   saveComprehensiveTrainingPlan,
 } from './firebase';
+import { DEFAULT_PHYSICAL } from './physicalDefaults';
 
 export interface PaceMasterBackupPayload {
   version: string;
@@ -152,7 +153,7 @@ export function validateBackupJSON(rawContent: string): BackupValidationResult {
       appName: parsed.appName || 'PaceMaster Running Dashboard',
       exportedAt: parsed.exportedAt || new Date().toISOString(),
       data: {
-        physicalInfo: phys || { height: 176, weight: 68.5, age: 33, birthYear: 1993 },
+        physicalInfo: phys || { ...DEFAULT_PHYSICAL },
         shoes,
         races,
         runningRecords: records || {

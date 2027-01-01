@@ -33,6 +33,7 @@ import { calculateDDay, getTodayDateStr } from '../lib/marathonData';
 import { verifyRunnerSecurityKey } from '../lib/security';
 import { formatPace } from '../lib/vdot';
 import { formatLocalDateStr } from '../lib/trainingPlanGenerator';
+import { DEFAULT_BIRTH_YEAR } from '../lib/physicalDefaults';
 import { ShoePhotoThumb, ShoePhotoPicker } from './ShoePhoto';
 
 interface TabMyInfoProps {
@@ -68,7 +69,7 @@ export const TabMyInfo: React.FC<TabMyInfoProps> = ({
   const [height, setHeight] = useState(physicalInfo?.height != null ? physicalInfo.height.toString() : '175');
   const [weight, setWeight] = useState(physicalInfo?.weight != null ? physicalInfo.weight.toString() : '68');
   const currentYear = new Date().getFullYear();
-  const initialBirthYear = physicalInfo?.birthYear ?? (physicalInfo?.age ? currentYear - physicalInfo.age : 1993);
+  const initialBirthYear = physicalInfo?.birthYear ?? (physicalInfo?.age ? currentYear - physicalInfo.age : DEFAULT_BIRTH_YEAR);
   const [birthYear, setBirthYear] = useState(initialBirthYear.toString());
   const [isSavingPhysical, setIsSavingPhysical] = useState(false);
   const [physicalSavedAlert, setPhysicalSavedAlert] = useState(false);
@@ -78,7 +79,7 @@ export const TabMyInfo: React.FC<TabMyInfoProps> = ({
   const parsedBirthYear = parseInt(birthYear, 10);
   const calculatedAge = (parsedBirthYear >= 1920 && parsedBirthYear <= currentYear)
     ? (currentYear - parsedBirthYear)
-    : (physicalInfo?.age || 30);
+    : (physicalInfo?.age || currentYear - DEFAULT_BIRTH_YEAR);
 
   // Sync form inputs with physicalInfo prop whenever updated from Firestore or storage
   useEffect(() => {
@@ -183,10 +184,10 @@ export const TabMyInfo: React.FC<TabMyInfoProps> = ({
     setIsSavingPhysical(true);
     const updatedHeight = parseFloat(height) || 175;
     const updatedWeight = parseFloat(weight) || 68;
-    const updatedBirthYear = parseInt(birthYear, 10) || 1993;
+    const updatedBirthYear = parseInt(birthYear, 10) || DEFAULT_BIRTH_YEAR;
     const updatedAge = (updatedBirthYear >= 1920 && updatedBirthYear <= currentYear)
       ? (currentYear - updatedBirthYear)
-      : (physicalInfo?.age || 30);
+      : (physicalInfo?.age || currentYear - DEFAULT_BIRTH_YEAR);
 
     await onSavePhysical({
       height: updatedHeight,
@@ -892,7 +893,7 @@ export const TabMyInfo: React.FC<TabMyInfoProps> = ({
                 }}
                 required
                 className="w-full px-4 py-2.5 glass-input rounded-xl text-sm font-semibold"
-                placeholder="예: 1993"
+                placeholder="예: 1990"
               />
               <p className="text-[10px] text-stone-500 dark:text-stone-400 mt-1">
                 출생년도 4자리를 입력하시면 만 연령이 자동 계산됩니다.

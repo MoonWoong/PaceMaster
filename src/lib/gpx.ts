@@ -64,6 +64,8 @@ export function parseGpx(xml: string): ParsedGpx {
 
   const points: [number, number][] = [];
   const elevation: number[] = [];
+  // <ele> 값이 실제로 있던 좌표인지 여부 (배열의 elevation은 호환을 위해 없으면 0을 채운다)
+  const hasElevation: boolean[] = [];
 
   nodes.forEach((node) => {
     const lat = parseFloat(node.getAttribute('lat') || '');
@@ -73,6 +75,7 @@ export function parseGpx(xml: string): ParsedGpx {
     const ele = eleNode ? parseFloat(eleNode.textContent || '') : NaN;
     points.push([lat, lon]);
     elevation.push(isFinite(ele) ? ele : 0);
+    hasElevation.push(isFinite(ele));
   });
 
   if (points.length < 2) {
@@ -83,10 +86,12 @@ export function parseGpx(xml: string): ParsedGpx {
   let minElev = Infinity;
   let maxElev = -Infinity;
   elevation.forEach((e, i) => {
-    if (!isFinite(e)) return;
+    // <ele>가 없는 좌표는 고도 통계·상승 누적에서 제외한다.
+    if (!hasElevation[i]) return;
     minElev = Math.min(minElev, e);
     maxElev = Math.max(maxElev, e);
-    if (i > 0 && elevation[i - 1] > 0) {
+    // 해발 0m 이하(해안·강변) 고도도 실제 <ele> 값이 있으면 이전 점과 비교해 상승을 누적한다.
+    if (i > 0 && hasElevation[i - 1]) {
       const diff = e - elevation[i - 1];
       if (diff > 0.5) gain += diff;
     }
@@ -94,13 +99,21 @@ export function parseGpx(xml: string): ParsedGpx {
 
   const nameNode = doc.getElementsByTagName('trk')[0]?.getElementsByTagName('name')[0];
 
-  // 시작 시각: 첫 트랙포인트의 <time>, 없으면 <metadata><time>
-  const trkptTime = nodes[0]?.getElementsByTagName('time')[0]?.textContent?.trim();
-  const metaTime = doc
-    .getElementsByTagName('metadata')[0]
-    ?.getElementsByTagName('time')[0]
-    ?.textContent?.trim();
-  const startTime = kstHhMm(trkptTime || metaTime);
+  // 시작 시각: <time>이 있는 첫 트랙포인트, 없으면 <metadata><time>
+  let startTime: string | undefined;
+  for (const node of nodes) {
+    const trkptTime = node.getElementsByTagName('time')[0]?.textContent?.trim();
+    if (!trkptTime) continue;
+    startTime = kstHhMm(trkptTime);
+    if (startTime) break;
+  }
+  if (!startTime) {
+    const metaTime = doc
+      .getElementsByTagName('metadata')[0]
+      ?.getElementsByTagName('time')[0]
+      ?.textContent?.trim();
+    startTime = kstHhMm(metaTime);
+  }
 
   return {
     name: nameNode?.textContent?.trim() || undefined,

@@ -55,6 +55,11 @@ export interface SessionGapsResult {
  * 저장된 세션의 routeElevation(거리 등간격 고도 배열), laps, totalDistanceKm을 이용해
  * 랩별 추정 GAP과 세션 전체 추정 GAP을 계산한다.
  * 고도 배열이 없거나 모두 0이면 모두 비움(undefined)을 반환한다.
+ *
+ * ※ routeElevation은 gpx.resampleRoute / TCX 리샘플링이 경로를 거리 등간격(stepM = totalDistM / segCount)으로
+ *    다시 뽑아 저장한 배열이라는 전제를 쓴다. 시간 기반으로 샘플링된 GPX/TCX 원본이 들어와도
+ *    저장 전에 거리 기준으로 재샘플링되므로 이 가정이 유지된다.
+ *    (거리 순서가 보장되지 않는 외부 고도 배열을 직접 넣을 때만 경사가 왜곡될 수 있다.)
  */
 export function computeSessionGaps(session: TrainingSession): SessionGapsResult {
   const laps = session.laps ?? [];

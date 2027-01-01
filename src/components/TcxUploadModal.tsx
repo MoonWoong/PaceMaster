@@ -316,6 +316,8 @@ export const TcxUploadModal: React.FC<TcxUploadModalProps> = ({
       routeMeta: parsed.routeMeta,
       startTime: parsed.startTime,
       hrZoneSeconds: parsed.hrZoneSeconds,
+      // 가민 <Notes> 메모는 제목이 아니라 세션 메모(notes)로 보관한다.
+      notes: parsed.notes,
     };
 
     try {

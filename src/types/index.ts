@@ -4,7 +4,7 @@ export interface PhysicalInfo {
   height: number; // cm
   weight: number; // kg
   age: number; // years (auto-calculated from birthYear)
-  birthYear?: number; // 출생년도 (예: 1993)
+  birthYear?: number; // 출생년도 (예: 1990)
   updatedAt?: string;
 }
 

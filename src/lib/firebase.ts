@@ -37,7 +37,11 @@ import {
   ComprehensiveTrainingPlan,
 } from '../types';
 import { INITIAL_RUNNING_SHOES } from './shoeData';
+import { DEFAULT_PHYSICAL } from './physicalDefaults';
 import provisionedConfig from '../../firebase-applet-config.json';
+
+// 기본 신체 정보(출생연도 1990)는 physicalDefaults.ts 한 곳에서 관리하고 기존 import 경로 호환을 위해 re-export 한다.
+export { DEFAULT_PHYSICAL };
 
 // Provisioned Firebase Cloud Project Config
 export const firebaseConfig = {
@@ -132,14 +136,6 @@ export function getDbConnectionStatus(): {
 /* ============================================================================
  * Initial Seed Data for immediate preview and testing
  * ============================================================================ */
-export const DEFAULT_PHYSICAL: PhysicalInfo = {
-  height: 176,
-  weight: 68.5,
-  age: 33,
-  birthYear: 1993,
-  updatedAt: new Date().toISOString(),
-};
-
 export const DEFAULT_SHOES: RunningShoe[] = INITIAL_RUNNING_SHOES;
 
 export const DEFAULT_RACES: RegisteredRace[] = [

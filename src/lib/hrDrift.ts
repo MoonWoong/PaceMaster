@@ -3,10 +3,12 @@
  *
  * · 랩 2개 이상 + 모든 랩 평균 심박 > 0 + (총 거리 >= 5km 또는 총 시간 >= 30분) 세션을 대상으로
  *   랩 누적거리의 중간값을 기준으로 전반/후반을 나누어 효율 지수(EF = 속도(m/s) / 평균심박) 변화를 계산한다.
+ *   단, 마지막 랩 하나만 심박이 비어 있는 짧은 자투리 랩(0.1km 미만 또는 전체 랩 거리의 5% 미만)은
+ *   제외하고 나머지 랩으로 계산한다.
  * · 디커플링(%) = (EF1 - EF2) / EF1 × 100
  */
 
-import { TrainingSession } from '../types';
+import { TrainingLap, TrainingSession } from '../types';
 import { formatPace, parseTimeToSeconds } from './vdot';
 
 export interface HrDriftPoint {
@@ -29,6 +31,48 @@ interface ParsedLap {
 
 const MIN_DISTANCE_KM = 5;
 const MIN_DURATION_SEC = 30 * 60;
+/** 심박이 비어 있어도 무시할 수 있는 마지막 자투리 랩의 최대 거리(km) */
+const MAX_TAIL_LAP_KM = 0.1;
+/** 마지막 자투리 랩을 전체 랩 거리 대비 허용하는 최대 비율 */
+const MAX_TAIL_LAP_RATIO = 0.05;
+/** EF(m/min/bpm) 계산에서 m/s → m/min 변환 계수 (computeHrDriftPoints의 EF는 m/s/bpm 단위) */
+const SECONDS_PER_MINUTE = 60;
+
+function hasValidHr(lap: TrainingLap): boolean {
+  const hr = Number(lap?.avgHr);
+  return isFinite(hr) && hr > 0;
+}
+
+function lapDistanceKm(lap: TrainingLap): number {
+  const d = Number(lap?.distanceKm);
+  return isFinite(d) && d > 0 ? d : 0;
+}
+
+/**
+ * 심박 드리프트 계산에 쓸 랩 목록을 고른다.
+ * · 원칙: 모든 랩에 유효한 평균 심박(> 0)이 있어야 한다.
+ * · 예외: 마지막 랩 하나만 심박이 비어 있고 그 거리가 0.1km 미만이거나 전체 랩 거리의 5% 미만인
+ *   자투리 랩이면(예: 10km 러닝의 마지막 0.05km) 그 랩만 빼고 나머지 랩으로 계산한다.
+ * · 그 밖에 심박이 비어 있는 랩이 있거나 남는 랩이 2개 미만이면 null(세션 전체 제외).
+ */
+export function pickLapsForHrDrift(laps: TrainingLap[]): TrainingLap[] | null {
+  if (!Array.isArray(laps) || laps.length < 2) return null;
+  const totalLapsDistKm = laps.reduce((sum, lap) => sum + lapDistanceKm(lap), 0);
+
+  let usable = laps;
+  const lastLap = laps[laps.length - 1];
+  if (lastLap && !hasValidHr(lastLap)) {
+    const lastDistKm = lapDistanceKm(lastLap);
+    const isTinyTail =
+      lastDistKm < MAX_TAIL_LAP_KM ||
+      (totalLapsDistKm > 0 && lastDistKm < totalLapsDistKm * MAX_TAIL_LAP_RATIO);
+    if (isTinyTail) usable = laps.slice(0, -1);
+  }
+
+  if (usable.length < 2) return null;
+  if (!usable.every(hasValidHr)) return null;
+  return usable;
+}
 
 function parseSessionTimestamp(session: TrainingSession): number {
   const normalized = String(session.date || '').trim().replace(/\./g, '-');
@@ -64,15 +108,12 @@ export function computeHrDriftPoints(
       continue;
     }
 
-    // 모든 랩에 유효한 평균 심박(> 0)이 있어야 함
-    const allLapsHaveHr = session.laps.every((lap) => {
-      const hr = Number(lap?.avgHr);
-      return isFinite(hr) && hr > 0;
-    });
-    if (!allLapsHaveHr) continue;
+    // 모든 랩에 유효한 평균 심박(> 0)이 있어야 하나, 심박이 빈 마지막 자투리 랩은 빼고 계산한다.
+    const usableLaps = pickLapsForHrDrift(session.laps);
+    if (!usableLaps) continue;
 
     const parsedLaps: ParsedLap[] = [];
-    for (const lap of session.laps) {
+    for (const lap of usableLaps) {
       const distKm = Number(lap.distanceKm);
       const timeSec = parseTimeToSeconds(lap.time || '');
       const avgHr = Number(lap.avgHr);
@@ -186,6 +227,8 @@ export function computeHrDriftPoints(
 /**
  * 최근 TCX/심박 측정 세션의 평균 유산소 효율 지수(EF = 속도(m/min) / 평균심박)를 산출한다.
  * HeartRateTrendAnalytics와 동일한 EF 공식((60000 / paceSec) / avgHr)을 사용한다.
+ * ※ computeHrDriftPoints의 EF는 속도 m/s 기준, 이 함수의 EF는 m/min 기준으로 단위가 60배 다르다.
+ *    두 값을 서로 비교·차감하지 말 것(디커플링 비율 자체는 단위가 상쇄되어 동일).
  */
 export function computeRecentEfAverage(
   sessions: TrainingSession[],
@@ -233,7 +276,8 @@ export function computeRecentEfAverage(
     }
     if (!isFinite(paceSec) || paceSec < 150 || paceSec > 600) return null;
 
-    const speedMperMin = 60000 / paceSec;
+    // 페이스(초/km) → 속도(m/min) = 1000m × 60초 / paceSec
+    const speedMperMin = (1000 * SECONDS_PER_MINUTE) / paceSec;
     const ef = speedMperMin / hr;
     return isFinite(ef) && ef > 0 ? ef : null;
   };
