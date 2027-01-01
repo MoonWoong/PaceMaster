@@ -61,6 +61,8 @@ import { calculateDDay } from '../lib/marathonData';
 import { liveDDay, resolveCurrentRaceName, resolvePlanText } from '../lib/planConsistency';
 import { verifyRunnerSecurityKey } from '../lib/security';
 import { saveWeeklyPlanSettings } from '../lib/firebase';
+import { ShoeLifecycleBadge } from './ShoeLifecycleBadge';
+import { RaceBlockSimulatorCard } from './RaceBlockSimulatorCard';
 
 const STORAGE_KEY_PLAN_SETTINGS = 'pacemaster_training_plan_settings';
 
@@ -2319,6 +2321,16 @@ export const TabTrainingPlan: React.FC<TabTrainingPlanProps> = ({
         </section>
       )}
 
+      {/* 1.6 2027 경주국제마라톤 블록별 시뮬레이터 (베이스/빌드업/피크/테이퍼링 · VDOT 시나리오) */}
+      <RaceBlockSimulatorCard
+        races={races}
+        goals={goals}
+        records={records}
+        currentVdot={currentVDOT}
+        sessions={sessions}
+        savedPlan={savedPlan}
+      />
+
       {/* 2. View Mode Switcher: 주간 뷰 (Weekly) vs 월간 뷰 (Monthly) */}
       <div className="flex items-center justify-between gap-3 bg-stone-100/90 dark:bg-stone-800/90 p-1.5 rounded-2xl border border-stone-200 dark:border-stone-700">
         <div className="flex items-center gap-1">
@@ -2836,6 +2848,12 @@ export const TabTrainingPlan: React.FC<TabTrainingPlanProps> = ({
                                   ({dayItem.recommendedShoe.category})
                                 </span>
                               )}
+                              <ShoeLifecycleBadge
+                                stage={dayItem.recommendedShoe.lifecycleStage}
+                                wearPct={dayItem.recommendedShoe.wearPct}
+                                size="xs"
+                                className="ml-1 align-middle"
+                              />
                               {' · '}
                               <span className="text-stone-500 text-[11px]">
                                 {dayItem.recommendedShoe.reason}
@@ -3236,7 +3254,14 @@ export const TabTrainingPlan: React.FC<TabTrainingPlanProps> = ({
             {/* Shoe Recommendation */}
             {selectedDayDetail.day.recommendedShoe && (
               <div className="text-xs text-stone-600 dark:text-stone-300 pt-2 border-t border-stone-200 dark:border-stone-800">
-                👟 추천 러닝화: <strong className="text-stone-900 dark:text-white">{selectedDayDetail.day.recommendedShoe.shoeName}</strong> ({selectedDayDetail.day.recommendedShoe.reason})
+                👟 추천 러닝화: <strong className="text-stone-900 dark:text-white">{selectedDayDetail.day.recommendedShoe.shoeName}</strong>{' '}
+                <ShoeLifecycleBadge
+                  stage={selectedDayDetail.day.recommendedShoe.lifecycleStage}
+                  wearPct={selectedDayDetail.day.recommendedShoe.wearPct}
+                  size="xs"
+                  className="align-middle"
+                />{' '}
+                ({selectedDayDetail.day.recommendedShoe.reason})
               </div>
             )}
 
