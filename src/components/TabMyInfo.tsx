@@ -954,7 +954,7 @@ export const TabMyInfo: React.FC<TabMyInfoProps> = ({
                 )}
               </div>
               <p className="text-xs text-stone-600 dark:text-stone-400 mt-1">
-                신발별 실시간 누적 주행거리와 목표 마일리지 수명 소진율을 모니터링하고 교체 주기를 관리합니다.
+                신발별 누적 주행거리와 목표 마일리지 수명 소진율을 모니터링하고 교체 주기를 관리합니다.
               </p>
             </div>
           </div>

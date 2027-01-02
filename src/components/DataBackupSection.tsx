@@ -305,7 +305,7 @@ export const DataBackupSection: React.FC<DataBackupSectionProps> = ({
               <div className="p-3 bg-amber-950/30 rounded-xl border border-amber-600/30 text-amber-200 flex items-start gap-2 text-[11px]">
                 <AlertTriangle className="w-4 h-4 text-amber-400 flex-shrink-0 mt-0.5" />
                 <span>
-                  주의: 복원을 진행하면 현재 기기의 로컬 저장소 및 연결된 Firebase 데이터가 백업 파일의 내용으로 안전하게 덮어쓰여집니다.
+                  주의: 복원을 진행하면 현재 기기의 로컬 저장소 및 저장된 데이터가 백업 파일의 내용으로 안전하게 덮어쓰여집니다.
                 </span>
               </div>
             </div>

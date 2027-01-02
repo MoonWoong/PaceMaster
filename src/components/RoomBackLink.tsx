@@ -3,7 +3,7 @@ import React, { useMemo } from 'react';
 /**
  * M's Record(넓은 방) 복귀 링크
  * - 문구: ← M's Room으로 (VocalMaster·CourseMaster·todo.html과 통일)
- * - 호스트 자동 분기: *.vercel.app → msrecord.vercel.app / 그 외 → msrecord.netlify.app
+ * - 호스트 자동 분기: *.netlify.app → msrecord.netlify.app / 그 외(기본) → msrecord.vercel.app
  * - iframe 내부(영화관 모드)에서는 자동 숨김
  */
 export function isInsideIframe(): boolean {
@@ -24,9 +24,9 @@ export function getMsRoomUrl(hostname?: string): string {
       ? window.location.hostname
       : ''
     ).toLowerCase();
-  return host.includes('vercel.app')
-    ? 'https://msrecord.vercel.app/'
-    : 'https://msrecord.netlify.app/';
+  return host === 'netlify.app' || host.endsWith('.netlify.app')
+    ? 'https://msrecord.netlify.app/'
+    : 'https://msrecord.vercel.app/';
 }
 
 export const RoomBackLink: React.FC = () => {

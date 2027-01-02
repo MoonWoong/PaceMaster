@@ -112,7 +112,6 @@ if (activeConfig && activeConfig.projectId) {
       : getFirestore(firebaseAppInstance);
 
     isFirebaseConnected = true;
-    console.log('[Firebase] Cloud Firestore initialized with projectId:', activeConfig.projectId);
   } catch (err) {
     console.warn('[Firebase] Init failed, falling back to local async sync mode:', err);
     isFirebaseConnected = false;
@@ -701,7 +700,6 @@ export async function addBatchTrainingSessions(
         }
         await batch.commit();
       }
-      console.log(`[Firebase] Batch added ${createdSessions.length} training sessions.`);
     } catch (e) {
       console.error('Firestore addBatchTrainingSessions failed, falling back to parallel setDoc', e);
       try {

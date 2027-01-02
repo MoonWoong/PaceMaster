@@ -193,7 +193,7 @@ export const MarathonDDayHeroWidget: React.FC<MarathonDDayHeroWidgetProps> = ({
                 출전 예정인 마라톤 대회를 등록해보세요!
               </h3>
               <p className="text-xs text-stone-600 dark:text-stone-300 mt-0.5">
-                2027 경주 벚꽃 마라톤 또는 목표 대회 일정을 등록하면 남은 D-day 카운트다운과 주기화 훈련 단계가 실시간으로 표시됩니다.
+                2027 경주국제마라톤·양천마라톤 등 목표 대회 일정을 등록하면 남은 D-day 카운트다운과 주기화 훈련 단계가 표시됩니다.
               </p>
             </div>
           </div>

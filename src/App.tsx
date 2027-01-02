@@ -125,8 +125,6 @@ export default function App() {
   const syncCloudData = useCallback(async (isManual = false) => {
     setIsSyncing(true);
     try {
-      console.log('[Sync] Starting cloud Firestore synchronization...');
-
       const [
         physResult,
         shoesResult,

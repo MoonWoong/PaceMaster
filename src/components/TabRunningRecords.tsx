@@ -2012,7 +2012,7 @@ export const TabRunningRecords: React.FC<TabRunningRecordsProps> = ({
                     </span>
                   </h3>
                   <div className="text-[11px] text-stone-500">
-                    어제({runnerStateAnalysis.acwrBaseDateLabel}) 기준 최근 7일·28일 롤링 마일리지와 ACWR(급성:만성 운동부하비)를 실시간 반영하여 주간 거리와 강도를 맞춤 세팅합니다.
+                    어제({runnerStateAnalysis.acwrBaseDateLabel}) 기준 최근 7일·28일 롤링 마일리지와 ACWR(급성:만성 운동부하비)를 반영하여 주간 거리와 강도를 맞춤 세팅합니다.
                   </div>
                 </div>
               </div>

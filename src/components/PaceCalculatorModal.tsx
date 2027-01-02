@@ -802,7 +802,7 @@ export const PaceCalculatorModal: React.FC<PaceCalculatorModalProps> = ({
           ) : (
             <div className="text-xs text-stone-500 dark:text-stone-400 font-medium flex items-center gap-1.5">
               <span className="w-2 h-2 rounded-full bg-amber-500" />
-              <span>포인트 빌드업주 실시간 페이스 연산 완료</span>
+              <span>포인트 빌드업주 페이스 연산 완료</span>
             </div>
           )}
 
