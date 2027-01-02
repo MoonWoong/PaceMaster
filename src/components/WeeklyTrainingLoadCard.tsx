@@ -1569,7 +1569,7 @@ export const WeeklyTrainingLoadCard: React.FC<WeeklyTrainingLoadCardProps> = ({
             <div className="flex items-center gap-2 flex-wrap">
               <span
                 className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 px-2 py-0.5 rounded border border-emerald-200 dark:border-emerald-800"
-                title="원클릭 강도 전환 및 부하값이 플랜과 클라우드에 바로 저장됩니다"
+                title="원클릭 강도 전환 및 부하값이 플랜에 바로 저장됩니다"
               >
                 <Check className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
                 <span>부하값 플랜 자동 저장</span>

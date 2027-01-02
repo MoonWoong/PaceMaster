@@ -188,13 +188,13 @@ export default function App() {
           sessionsResult.status === 'fulfilled' && sessionsResult.value && sessionsResult.value[0]
             ? ` (최근: ${sessionsResult.value[0].date} ${sessionsResult.value[0].title})`
             : '';
-        setSyncToastMessage(`클라우드에서 ${count}개 훈련 세션과 기록을 최신 상태로 동기화했습니다.${latest}`);
+        setSyncToastMessage(`훈련 세션 ${count}개와 기록을 최신 상태로 불러왔습니다.${latest}`);
         setTimeout(() => setSyncToastMessage(null), 3500);
       }
     } catch (err) {
       console.warn('[Sync] Cloud sync notice:', err);
       if (isManual) {
-        setSyncToastMessage('클라우드 동기화 중 오류가 발생했습니다. 네트워크를 확인해주세요.');
+        setSyncToastMessage('최신 데이터를 불러오지 못했습니다. 네트워크를 확인해주세요.');
         setTimeout(() => setSyncToastMessage(null), 3000);
       }
     } finally {
@@ -642,9 +642,8 @@ export default function App() {
                 <div className="w-full mb-4 p-3 rounded-2xl bg-emerald-50/90 dark:bg-emerald-950/70 border border-emerald-300 dark:border-emerald-700/80 shadow-sm flex items-center justify-between gap-3 text-xs text-emerald-950 dark:text-emerald-200 max-lg:order-3">
                   <div className="flex items-center gap-2.5">
                     <div className="w-4 h-4 border-2 border-emerald-600 border-t-transparent rounded-full animate-spin shrink-0" />
-                    <span className="font-bold">클라우드에서 러닝 기록과 훈련 데이터를 동기화하고 있습니다...</span>
+                    <span className="font-bold">러닝 기록을 불러오는 중입니다...</span>
                   </div>
-                  <span className="text-[10px] text-emerald-700 dark:text-emerald-400 font-mono">실시간 연결 중</span>
                 </div>
               )}
 
@@ -790,8 +789,8 @@ export default function App() {
               fallback={
                 <div className="py-20 text-center space-y-3">
                   <div className="inline-block animate-spin rounded-full h-8 w-8 border-t-2 border-b-2 border-emerald-600 mb-2" />
-                  <p className="text-sm font-bold text-stone-700">전국 마라톤 대회 DB를 불러오는 중입니다...</p>
-                  <p className="text-xs text-stone-500">최신 다가오는 대회 일정 및 코스 정보를 동기화합니다.</p>
+                  <p className="text-sm font-bold text-stone-700">전국 마라톤 대회를 불러오는 중입니다...</p>
+                  <p className="text-xs text-stone-500">최신 대회 일정과 코스 정보를 준비합니다.</p>
                 </div>
               }
             >
@@ -835,7 +834,7 @@ export default function App() {
                   PaceMaster · {activeFooterRaceName} 대비 러닝 대시보드
                 </p>
                 <p className="text-[11px] text-stone-600 dark:text-stone-400">
-                  Firebase Firestore Multi-device Cloud Sync Ready · Personal Marathon Training Hub
+                  Personal Marathon Training Hub
                 </p>
               </footer>
           </div>

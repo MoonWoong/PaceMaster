@@ -136,7 +136,7 @@ export const Header: React.FC<HeaderProps> = ({
                 type="button"
                 onClick={onManualSync}
                 disabled={isSyncing}
-                title={isSyncing ? '클라우드와 동기화 진행 중...' : '클라우드 최신 데이터 지금 동기화하기'}
+                title={isSyncing ? '새로고침 중...' : '최신 데이터로 새로고침'}
                 className={`h-10 flex-shrink-0 inline-flex items-center gap-1.5 px-2.5 rounded-xl border transition-all duration-200 cursor-pointer shadow-xs select-none ${
                   isSyncing
                     ? 'bg-emerald-50 dark:bg-emerald-950/60 border-emerald-300 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300'
@@ -155,10 +155,10 @@ export const Header: React.FC<HeaderProps> = ({
                 <div className="text-left whitespace-nowrap flex flex-col justify-center">
                   <div className="text-[10px] text-stone-500 dark:text-stone-400 font-medium leading-none flex items-center gap-1">
                     <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 inline-block animate-pulse" />
-                    <span>클라우드 동기화</span>
+                    <span>새로고침</span>
                   </div>
                   <div className="text-xs font-bold text-emerald-900 dark:text-emerald-300 font-athletic mt-0.5 leading-none">
-                    {isSyncing ? '동기화 중...' : `${sessionsCount || 0}회 세션 연동`}
+                    {isSyncing ? '불러오는 중...' : `${sessionsCount || 0}회 세션`}
                   </div>
                 </div>
               </button>
